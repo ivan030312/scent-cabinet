@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowRight, Check, Layers, Plus, Trash2 } from "lucide-r
 import type { LayeringRecipe, Perfume } from "../types";
 
 interface LayeringLabProps {
+  isPublic?: boolean;
   perfumes: Perfume[];
   recipes: LayeringRecipe[];
   highlightedRecipeId: string | null;
@@ -10,9 +11,11 @@ interface LayeringLabProps {
   onSaveCustomRecipe: (recipe: LayeringRecipe) => void;
   onDeleteCustomRecipe: (id: string) => void;
   onInspectPerfume: (perfumeId: string) => void;
+  onOpenCabinet?: () => void;
 }
 
 export function LayeringLab({
+  isPublic = false,
   perfumes,
   recipes,
   highlightedRecipeId,
@@ -20,10 +23,11 @@ export function LayeringLab({
   onSaveCustomRecipe,
   onDeleteCustomRecipe,
   onInspectPerfume,
+  onOpenCabinet,
 }: LayeringLabProps) {
   const [filter, setFilter] = useState<"all" | "warm_weather" | "cool_weather" | "lv">("all");
-  const [baseId, setBaseId] = useState<string>("neroli-outrenoir");
-  const [topId, setTopId] = useState<string>("aux-paradis-osmanthus");
+  const [baseId, setBaseId] = useState<string>(perfumes[0]?.id ?? "neroli-outrenoir");
+  const [topId, setTopId] = useState<string>(perfumes[1]?.id ?? perfumes[0]?.id ?? "aux-paradis-osmanthus");
   const [customNickname, setCustomNickname] = useState("");
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
@@ -67,8 +71,11 @@ export function LayeringLab({
       warnings.push("底香同面香揀咗同一支，直接單噴就得。");
     }
     if (basePerfume.soloOnly || topPerfume.soloOnly) {
+      const soloNames = [basePerfume, topPerfume]
+        .filter((p) => p.soloOnly)
+        .map((p) => `${p.brand} ${p.name}`);
       warnings.push(
-        "Versace Eros Flame 同 JPG Paradise Garden 結構已極飽滿，建議保持單噴以免氣味互撞。"
+        `${soloNames.join("、")} 結構已極飽滿，建議保持單噴以免氣味互撞。`
       );
     }
     if (basePerfume.id === "oud-satin-mood" || topPerfume.id === "oud-satin-mood") {
@@ -129,13 +136,18 @@ export function LayeringLab({
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="食譜篩選">
-          {(
-            [
-              ["all", `全部 ${recipes.length} 組`],
-              ["warm_weather", "春夏清爽"],
-              ["cool_weather", "秋冬暖調"],
-              ["lv", "日本 LV 組合"],
-            ] as const
+          {(isPublic
+            ? ([
+                ["all", `全部 ${recipes.length} 組`],
+                ["warm_weather", "春夏清爽"],
+                ["cool_weather", "秋冬暖調"],
+              ] as const)
+            : ([
+                ["all", `全部 ${recipes.length} 組`],
+                ["warm_weather", "春夏清爽"],
+                ["cool_weather", "秋冬暖調"],
+                ["lv", "日本 LV 組合"],
+              ] as const)
           ).map(([key, label]) => (
             <button
               key={key}
@@ -158,6 +170,31 @@ export function LayeringLab({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Recipes list */}
         <div className="lg:col-span-7 flex flex-col gap-3.5">
+          {filteredRecipes.length === 0 && (
+            <div className="rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-6 text-sm text-[var(--ink-muted)] flex flex-col gap-3">
+              <div className="font-semibold text-[var(--ink)]">
+                {perfumes.length < 2
+                  ? "加入至少 2 支香水即可解鎖自訂疊噴配對機"
+                  : "暫時未有自訂疊噴食譜"}
+              </div>
+              <p className="m-0 text-xs leading-relaxed">
+                {perfumes.length < 2
+                  ? "先去「我的香櫃」由 24,256 支 Fragrantica 香水庫搜尋並加入你擁有嘅香水，就可以即時自動檢查共通香材、留香次序同儲存疊噴食譜。"
+                  : "你可以喺右邊「自訂疊噴配對機」揀你香櫃內任意兩支香水，系統會幫你比對共通銜接香材並提醒噴灑先後次序。"}
+              </p>
+              {perfumes.length < 2 && onOpenCabinet && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={onOpenCabinet}
+                    className="ts-button !min-h-9 !px-3.5 !text-xs"
+                  >
+                    去我的香櫃加香水
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {filteredRecipes.map((recipe) => {
             const base = findPerfume(recipe.baseId);
             const top = findPerfume(recipe.topId);
@@ -285,7 +322,12 @@ export function LayeringLab({
             </h2>
           </div>
 
-          <form onSubmit={handleSaveCustom} className="flex flex-col gap-3.5 text-sm">
+          {perfumes.length < 2 ? (
+            <p className="m-0 text-xs text-[var(--ink-muted)] leading-relaxed">
+              目前香櫃有 {perfumes.length} 支香水，至少需要 2 支先可以進行疊噴配對。
+            </p>
+          ) : (
+            <form onSubmit={handleSaveCustom} className="flex flex-col gap-3.5 text-sm">
             <label className="flex flex-col gap-1">
               <span className="text-xs text-[var(--ink-muted)]">底香 Base（先噴胸口）</span>
               <select
@@ -397,6 +439,7 @@ export function LayeringLab({
               )}
             </div>
           </form>
+          )}
         </aside>
       </div>
     </section>

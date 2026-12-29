@@ -10,12 +10,21 @@
     <meta name="apple-mobile-web-app-title" content="香櫃" />
     <meta
       name="description"
-      content="個人香水櫃：24 支正裝與分裝餘量追蹤、香港即時天氣穿搭揀香、11 組疊噴食譜、以及 Scento 官方三調買前防撞味掃描。"
+      content="香櫃 · Scent Cabinet：個人香水櫃餘量追蹤、香港即時天氣穿搭揀香、疊噴實驗室、以及 24,256 支 Fragrantica 香水買前防撞味掃描。"
     />
     <title>香櫃 · Scent Cabinet</title>
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="manifest" href="./manifest.webmanifest" />
+    <link id="app-manifest" rel="manifest" href="./manifest.webmanifest" />
+    <script>
+      (function () {
+        var m = new URLSearchParams(location.search).get("mode");
+        if (m === "public" || m === "blank" || m === "guest") {
+          var link = document.getElementById("app-manifest");
+          if (link) link.setAttribute("href", "./manifest-public.webmanifest");
+        }
+      })();
+    </script>
     <link rel="stylesheet" href="./font.css" />
   </head>
   <body>

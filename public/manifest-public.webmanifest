@@ -1,0 +1,17 @@
+{
+  "name": "香櫃 · Scent Cabinet",
+  "short_name": "香櫃",
+  "description": "個人香水櫃管理、香港即時天氣穿搭揀香、疊噴實驗室與 24,256 支 Fragrantica 香水防撞味工具",
+  "start_url": "./?mode=public",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#1F5E55",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

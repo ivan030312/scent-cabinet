@@ -31,21 +31,29 @@ export function inferSeasonFromTemp(tempC: number): Season {
   return "summer";
 }
 
-export function getWeatherTip(weather: WeatherState): string {
+export function getWeatherTip(weather: WeatherState, isPublic = false): string {
   const { tempC, humidity } = weather;
   if (tempC <= 15 && humidity <= 58) {
     return `今日得 ${tempC}°C 兼較乾燥（濕度 ${humidity}%）：皮膚吸香會快啲，噴前可先喺頸側／手腕薄搽無味潤膚膏再噴，煙燻茶香同木質香草層次會特別突出。`;
   }
   if (tempC >= 28 && humidity >= 75) {
-    return `香港濕熱天（${tempC}°C · 濕度 ${humidity}%）：高濕會放大甜度同擴散力，Extrait（如 Wūlóng Chá）保持 2–3 噴上限，避開厚重雲呢拿／烏木。`;
+    return isPublic
+      ? `濕熱天氣（${tempC}°C · 濕度 ${humidity}%）：高濕會放大甜度同擴散力，濃香或 Extrait 保持 2–3 噴上限，避開厚重雲呢拿／烏木。`
+      : `香港濕熱天（${tempC}°C · 濕度 ${humidity}%）：高濕會放大甜度同擴散力，Extrait（如 Wūlóng Chá）保持 2–3 噴上限，避開厚重雲呢拿／烏木。`;
   }
   if (tempC >= 26) {
-    return `${tempC}°C 偏熱天氣：柑橘、薄荷、茶香同白恤衫皂感最透氣耐聞；如噴 Afternoon Swim 等短留香柑橘，可疊喺 Imagination 上面拉長留香。`;
+    return isPublic
+      ? `${tempC}°C 偏熱天氣：柑橘、薄荷、茶香、海洋同白恤衫皂感最透氣耐聞；如噴清爽古龍水可隨身攜帶補噴或疊喺貼膚麝香上面。`
+      : `${tempC}°C 偏熱天氣：柑橘、薄荷、茶香同白恤衫皂感最透氣耐聞；如噴 Afternoon Swim 等短留香柑橘，可疊喺 Imagination 上面拉長留香。`;
   }
   if (tempC <= 17) {
-    return `${tempC}°C 微寒天氣：正係你櫃入面 Néroli Outrenoir、Gentle Night、Moustache 同分裝冬香嘅黃金發揮溫度。`;
+    return isPublic
+      ? `${tempC}°C 微寒天氣：正係木質、琥珀、茶香、辛香同暖甜秋冬香水嘅黃金發揮溫度。`
+      : `${tempC}°C 微寒天氣：正係你櫃入面 Néroli Outrenoir、Gentle Night、Moustache 同分裝冬香嘅黃金發揮溫度。`;
   }
-  return `${tempC}°C（濕度 ${humidity}%）香港舒適溫度：茶香、花果、木質同桂花疊噴全部可以輕鬆駕馭。`;
+  return isPublic
+    ? `${tempC}°C（濕度 ${humidity}%）舒適溫度：茶香、花果、木質同柑橘全部可以輕鬆駕馭。`
+    : `${tempC}°C（濕度 ${humidity}%）香港舒適溫度：茶香、花果、木質同桂花疊噴全部可以輕鬆駕馭。`;
 }
 
 export function recommendScents(params: {
@@ -55,8 +63,9 @@ export function recommendScents(params: {
   palette: OutfitPalette;
   weather: WeatherState;
   includePlanned: boolean;
+  isPublic?: boolean;
 }): RecommendationResult {
-  const { perfumes, recipes, occasion, palette, weather, includePlanned } = params;
+  const { perfumes, recipes, occasion, palette, weather, includePlanned, isPublic = false } = params;
   const season = inferSeasonFromTemp(weather.tempC);
 
   const activePool = perfumes.filter((p) => {
@@ -92,7 +101,11 @@ export function recommendScents(params: {
         p.wardPolicy === "briefing_safe" ||
         p.id === "neroli-outrenoir" ||
         p.id === "gentle-night" ||
-        p.id === "ahsee"
+        p.id === "ahsee" ||
+        (isPublic &&
+          ["Sunlit Citrus", "Skin Musk", "Green Leaf", "Wood & Root", "Salt & Mineral"].includes(
+            p.scentoFamily
+          ))
       ) {
         eligible.push(p);
       } else {
@@ -107,7 +120,8 @@ export function recommendScents(params: {
       (p.id === "oud-satin-mood" ||
         p.id === "eros-flame" ||
         p.id === "patchouli-paris" ||
-        p.id === "moustache-edp")
+        p.id === "moustache-edp" ||
+        (isPublic && ["Oud Court", "Smoke & Leather"].includes(p.scentoFamily)))
     ) {
       excludedLabels.push(`${p.brand} ${p.name}`);
       continue;
@@ -198,7 +212,9 @@ export function recommendScents(params: {
 
     let sprayAdvice = p.sprayGuide;
     if (occasion === "ward") {
-      sprayAdvice = "只限非病人簡報／收工搭車：1–2 噴於鎖骨衫內（病人接觸時段免噴）";
+      sprayAdvice = isPublic
+        ? "敏感場合建議免噴；如必要只限 1–2 噴於鎖骨衫內保持貼膚"
+        : "只限非病人簡報／收工搭車：1–2 噴於鎖骨衫內（病人接觸時段免噴）";
     } else if (occasion === "interview") {
       sprayAdvice = "面試上限 1–2 噴（鎖骨衫內，保留克制潔淨距離）";
     } else if (occasion === "gym_pre") {
@@ -267,6 +283,6 @@ export function recommendScents(params: {
     ranked: scored,
     excludedCount: excludedLabels.length,
     excludedLabels,
-    weatherTip: getWeatherTip(weather),
+    weatherTip: getWeatherTip(weather, isPublic),
   };
 }

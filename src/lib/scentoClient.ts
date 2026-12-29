@@ -253,11 +253,25 @@ export function analyzeCandidateOverlap(
     seasons?: string[];
   },
   collection: Perfume[],
-  includePlanned: boolean
+  includePlanned: boolean,
+  isPublic = false
 ): CandidateAudit {
   const pool = collection.filter((p) => includePlanned || p.category !== "planned");
   const candTokens = new Set(candidate.notes.map(normalizeNoteToken));
   const rawLowerNotes = candidate.notes.map((n) => n.toLowerCase());
+
+  if (pool.length === 0) {
+    return {
+      topMatches: [],
+      maxSimilarityPct: 0,
+      fillsGaps: [],
+      hitsSaturatedZone: null,
+      verdict: "gap_filler",
+      verdictLabel: "未有現存收藏可比對 · 可直接加入香櫃",
+      verdictSummary:
+        "你嘅香櫃暫時未加入任何香水，你可以先睇左邊 Fragrantica 評分同三調，或者直接撳「加入我的香櫃」開始建立收藏。",
+    };
+  }
 
   const overlaps: OverlapMatch[] = pool.map((p) => {
     const ownedNotes = [...p.pyramid.top, ...p.pyramid.heart, ...p.pyramid.base];
@@ -298,48 +312,63 @@ export function analyzeCandidateOverlap(
     )
   );
 
-  for (const gap of WARDROBE_GAPS) {
-    const matchedKw = gap.keywords.filter((kw) =>
-      rawLowerNotes.some((n) => n.includes(kw))
-    );
-    const familyHit =
-      !!candidate.family &&
-      gap.families.some((f) => f.toLowerCase() === candidate.family?.toLowerCase());
+  let hitsSaturatedZone: string | null = null;
 
-    if (gap.id === "gap-pure-woods") {
-      if ((matchedKw.length >= 2 || (familyHit && matchedKw.length >= 1)) && !hasSweetKeywords) {
-        fillsGaps.push({
-          id: gap.id,
-          title: gap.title,
-          reason: `具備純木質／根莖結構（${matchedKw.slice(0, 3).join(", ")}）且無明顯甜味基調，精準補齊純木空缺。`,
-        });
-      }
-    } else if (gap.id === "gap-aw-niche") {
-      const isColdSeason =
-        !candidate.seasons ||
-        candidate.seasons.includes("winter") ||
-        candidate.seasons.includes("autumn");
-      if (isColdSeason && (matchedKw.length >= 2 || familyHit)) {
-        fillsGaps.push({
-          id: gap.id,
-          title: gap.title,
-          reason: `屬秋冬暖調結構（${matchedKw.slice(0, 3).join(", ") || candidate.family}），有助平衡你偏春夏嘅香櫃比例。`,
-        });
+  if (!isPublic) {
+    for (const gap of WARDROBE_GAPS) {
+      const matchedKw = gap.keywords.filter((kw) =>
+        rawLowerNotes.some((n) => n.includes(kw))
+      );
+      const familyHit =
+        !!candidate.family &&
+        gap.families.some((f) => f.toLowerCase() === candidate.family?.toLowerCase());
+
+      if (gap.id === "gap-pure-woods") {
+        if ((matchedKw.length >= 2 || (familyHit && matchedKw.length >= 1)) && !hasSweetKeywords) {
+          fillsGaps.push({
+            id: gap.id,
+            title: gap.title,
+            reason: `具備純木質／根莖結構（${matchedKw.slice(0, 3).join(", ")}）且無明顯甜味基調，精準補齊純木空缺。`,
+          });
+        }
+      } else if (gap.id === "gap-aw-niche") {
+        const isColdSeason =
+          !candidate.seasons ||
+          candidate.seasons.includes("winter") ||
+          candidate.seasons.includes("autumn");
+        if (isColdSeason && (matchedKw.length >= 2 || familyHit)) {
+          fillsGaps.push({
+            id: gap.id,
+            title: gap.title,
+            reason: `屬秋冬暖調結構（${matchedKw.slice(0, 3).join(", ") || candidate.family}），有助平衡你偏春夏嘅香櫃比例。`,
+          });
+        }
       }
     }
-  }
 
-  let hitsSaturatedZone: string | null = null;
-  for (const zone of SATURATED_ZONES) {
-    const matchedKw = zone.keywords.filter((kw) =>
-      rawLowerNotes.some((n) => n.includes(kw))
+    for (const zone of SATURATED_ZONES) {
+      const matchedKw = zone.keywords.filter((kw) =>
+        rawLowerNotes.some((n) => n.includes(kw))
+      );
+      const familyHit =
+        !!candidate.family &&
+        zone.families.some((f) => f.toLowerCase() === candidate.family?.toLowerCase());
+      if (matchedKw.length >= 2 || (familyHit && matchedKw.length >= 1)) {
+        hitsSaturatedZone = zone.title;
+        break;
+      }
+    }
+  } else if (candidate.family) {
+    // Public mode: dynamically check if this family is missing from the user's own cabinet
+    const hasFamily = pool.some(
+      (p) => p.scentoFamily.toLowerCase() === candidate.family?.toLowerCase()
     );
-    const familyHit =
-      !!candidate.family &&
-      zone.families.some((f) => f.toLowerCase() === candidate.family?.toLowerCase());
-    if (matchedKw.length >= 2 || (familyHit && matchedKw.length >= 1)) {
-      hitsSaturatedZone = zone.title;
-      break;
+    if (!hasFamily && maxSimilarityPct < 45) {
+      fillsGaps.push({
+        id: "public-new-family",
+        title: `新香調家族：${candidate.family}`,
+        reason: `你現有 ${pool.length} 支香水中暫時未有「${candidate.family}」類別，能明顯拉闊香櫃風格。`,
+      });
     }
   }
 
@@ -352,10 +381,12 @@ export function analyzeCandidateOverlap(
     verdict = "high_overlap";
     verdictLabel = "高度撞味 · 建議忍手";
     verdictSummary = `同你現有嘅 ${topMatches[0]?.perfume.brand} ${topMatches[0]?.perfume.name} 重疊度偏高（約 ${maxSimilarityPct}%）${hitsSaturatedZone ? `，加上落入「${hitsSaturatedZone}」` : ""}，除非真愛取代，唔使為折扣衝動入手。`;
-  } else if (fillsGaps.length > 0 && maxSimilarityPct < 58) {
+  } else if ((fillsGaps.length > 0 && maxSimilarityPct < 58) || (isPublic && maxSimilarityPct < 35)) {
     verdict = "gap_filler";
     verdictLabel = "精準補位 · 值得專櫃試香";
-    verdictSummary = `同你現有 24 支重疊度較低（最高 ${maxSimilarityPct}%），而且成功對中你香櫃空缺「${fillsGaps[0].title}」，有實質擴充價值。`;
+    verdictSummary = fillsGaps[0]
+      ? `同你現有 ${pool.length} 支重疊度較低（最高 ${maxSimilarityPct}%），而且成功補位「${fillsGaps[0].title}」，有實質擴充價值。`
+      : `同你現有 ${pool.length} 支重疊度極低（最高 ${maxSimilarityPct}%），風格獨立，值得專櫃試噴。`;
   }
 
   return {

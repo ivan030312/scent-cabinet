@@ -33,6 +33,7 @@ import {
 import type { Perfume } from "../types";
 
 interface OverlapScannerProps {
+  isPublic?: boolean;
   perfumes: Perfume[];
   includePlanned: boolean;
   japanChecklist: Record<string, boolean>;
@@ -178,6 +179,7 @@ function NotesBlock({ portrait }: { portrait: UnifiedPortrait }) {
 }
 
 export function OverlapScanner({
+  isPublic = false,
   perfumes,
   includePlanned,
   japanChecklist,
@@ -279,9 +281,10 @@ export function OverlapScanner({
         seasons: portrait.seasons,
       },
       perfumes,
-      includePlanned
+      includePlanned,
+      isPublic
     );
-  }, [portrait, perfumes, includePlanned]);
+  }, [portrait, perfumes, includePlanned, isPublic]);
 
   const calc = useMemo(() => {
     const price = Math.max(0, Number(foreignPrice) || 0);
@@ -426,7 +429,8 @@ export function OverlapScanner({
           seasons: resA.portrait.seasons,
         },
         perfumes,
-        includePlanned
+        includePlanned,
+        isPublic
       );
       const auditB = analyzeCandidateOverlap(
         {
@@ -436,7 +440,8 @@ export function OverlapScanner({
           seasons: resB.portrait.seasons,
         },
         perfumes,
-        includePlanned
+        includePlanned,
+        isPublic
       );
 
       setDuelResult({
@@ -477,7 +482,11 @@ export function OverlapScanner({
     setAddedNotice(null);
   }
 
-  function handleQuickAddToCabinet(target: UnifiedPortrait, targetAudit: CandidateAudit) {
+  function handleQuickAddToCabinet(
+    target: UnifiedPortrait,
+    targetAudit: CandidateAudit,
+    category: "full" | "planned" = "planned"
+  ) {
     const newItem: Perfume = {
       id: `${target.slug.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${Date.now().toString(36)}`,
       brand: target.house || "Niche",
@@ -487,7 +496,7 @@ export function OverlapScanner({
         : target.concentration?.toLowerCase().includes("toilette")
         ? "EDT"
         : "EDP",
-      category: "planned",
+      category,
       bottleMl: 50,
       remainingMl: 50,
       fragranticaRef: target.fragranticaRating,
@@ -512,10 +521,12 @@ export function OverlapScanner({
       maxSprays: 3,
       gymPolicy: "avoid",
       wardPolicy: "avoid",
-      plannedMeta: "由買前掃描加入預定試香清單",
+      plannedMeta: category === "planned" ? "由買前掃描加入預定試香清單" : undefined,
     };
     onAddToCabinet(newItem);
-    setAddedNotice(`已加入香櫃「預定入手」：${newItem.brand} – ${newItem.name}`);
+    setAddedNotice(
+      `已加入${category === "full" ? "「我的香櫃（已擁有）」" : "「預定入手清單」"}：${newItem.brand} – ${newItem.name}`
+    );
   }
 
   const duelRecommendation = useMemo(() => {
@@ -824,14 +835,26 @@ export function OverlapScanner({
                         : ""}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickAddToCabinet(portrait, audit)}
-                    className="ts-button-secondary !min-h-8 !px-2.5 !text-xs shrink-0"
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    加入預定清單
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {isPublic && (
+                      <button
+                        type="button"
+                        onClick={() => handleQuickAddToCabinet(portrait, audit, "full")}
+                        className="ts-button !min-h-8 !px-2.5 !text-xs"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        加入我的香櫃
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleQuickAddToCabinet(portrait, audit, "planned")}
+                      className="ts-button-secondary !min-h-8 !px-2.5 !text-xs"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      加入預定清單
+                    </button>
+                  </div>
                 </div>
 
                 {addedNotice && (
@@ -917,9 +940,10 @@ export function OverlapScanner({
                   </div>
                 )}
 
+                {audit.topMatches.length > 0 && (
                 <div>
                   <div className="text-xs font-semibold text-[var(--ink)] mb-2">
-                    同你現有香櫃最接近嘅 3 支
+                    同你現有香櫃最接近嘅 {audit.topMatches.length} 支
                   </div>
                   <div className="flex flex-col gap-2">
                     {audit.topMatches.map((m) => (
@@ -949,6 +973,7 @@ export function OverlapScanner({
                     ))}
                   </div>
                 </div>
+                )}
               </div>
             </div>
           </div>
@@ -1133,7 +1158,8 @@ export function OverlapScanner({
         </div>
       )}
 
-      {/* Japan LV Purchase & Decanting Practical Checklist */}
+      {/* Japan LV Purchase & Decanting Practical Checklist (Personal mode only) */}
+      {!isPublic && (
       <div className="rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5">
         <button
           type="button"
@@ -1182,6 +1208,7 @@ export function OverlapScanner({
           </div>
         )}
       </div>
+      )}
 
       {/* HK / Japan Price Arbitrage Calculator + Trusted HK Shops */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

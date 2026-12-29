@@ -1,3 +1,10 @@
+import type {
+  BottleCategory,
+  OccasionId,
+  OutfitPalette,
+  Perfume,
+  Season,
+} from "../types";
 import type { ScentoPortrait } from "./scentoClient";
 
 // Compact tuple stored in public/fragrantica-catalog.json:
@@ -287,3 +294,221 @@ export function catalogEntryToPortrait(entry: CatalogEntry): UnifiedPortrait {
 export function buildFragranticaSearchUrl(query: string): string {
   return `https://www.fragrantica.com/search/?query=${encodeURIComponent(query.trim())}`;
 }
+
+export function catalogEntryToCabinetPerfume(
+  entry: CatalogEntry,
+  options?: {
+    category?: BottleCategory;
+    bottleMl?: number;
+    concentration?: string;
+  }
+): Perfume {
+  const flatNotes = Array.from(new Set([...entry.top, ...entry.middle, ...entry.base]));
+  const family = inferFamilyFromAccords(entry.accords, flatNotes);
+  const joined = `${entry.accords.join(" ")} ${flatNotes.join(" ")}`.toLowerCase();
+  const lowerName = entry.name.toLowerCase();
+
+  const concentration =
+    options?.concentration ??
+    (lowerName.includes("extrait") || lowerName.includes("elixir")
+      ? "Extrait"
+      : lowerName.includes("parfum") && !lowerName.includes("eau de parfum")
+      ? "Parfum"
+      : lowerName.includes("toilette") || lowerName.includes("edt")
+      ? "EDT"
+      : lowerName.includes("cologne")
+      ? "EDC"
+      : "EDP");
+
+  const isHeavy =
+    ["Oud Court", "Velvet Sweet", "Amber & Resin", "Smoke & Leather"].includes(family) ||
+    joined.includes("oud") ||
+    joined.includes("tobacco") ||
+    joined.includes("leather") ||
+    joined.includes("vanilla");
+
+  const isFresh =
+    ["Sunlit Citrus", "Green Leaf", "Salt & Mineral", "Skin Musk"].includes(family) ||
+    joined.includes("citrus") ||
+    joined.includes("aquatic") ||
+    joined.includes("mint") ||
+    joined.includes("tea");
+
+  const isSkinClean =
+    family === "Skin Musk" ||
+    family === "Powder Veil" ||
+    joined.includes("soapy") ||
+    joined.includes("white musk") ||
+    joined.includes("clean");
+
+  const seasons: Season[] = isHeavy
+    ? ["autumn", "winter"]
+    : isFresh
+    ? ["spring", "summer", "autumn"]
+    : ["spring", "autumn", "winter"];
+
+  const tempRangeC: [number, number] = isHeavy
+    ? [8, 22]
+    : isFresh
+    ? [18, 35]
+    : [13, 27];
+
+  const occasions: OccasionId[] = isHeavy
+    ? ["evening_date", "grad_din", "party"]
+    : isSkinClean
+    ? ["campus", "interview", "ward", "gym_post", "sleep"]
+    : isFresh
+    ? ["campus", "summer_casual", "gym_post", "cafe_date", "interview"]
+    : ["campus", "cafe_date", "evening_date", "interview"];
+
+  const palettes: OutfitPalette[] = isHeavy
+    ? ["evening_black", "ivy_knit"]
+    : isFresh
+    ? ["athletic_clean", "workwear_earth"]
+    : ["ivy_knit", "workwear_earth"];
+
+  const bottleMl = options?.bottleMl ?? (options?.category === "decant" ? 10 : 50);
+
+  return {
+    id: `${entry.id.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${Date.now().toString(36)}`,
+    brand: entry.brand,
+    name: entry.name,
+    concentration,
+    category: options?.category ?? "full",
+    bottleMl,
+    remainingMl: bottleMl,
+    fragranticaRef: entry.rating > 0 ? entry.rating : undefined,
+    scentoFamily: family,
+    scentoUrl: entry.fragranticaUrl,
+    scentoVerified: false,
+    pyramid: {
+      top: entry.top,
+      heart: entry.middle,
+      base: entry.base,
+    },
+    longevity: isHeavy ? "8–10 小時+" : isFresh ? "4–6 小時" : "6–8 小時",
+    longevityHours: isHeavy ? [8, 10] : isFresh ? [4, 6] : [6, 8],
+    imagery:
+      entry.accords.length > 0
+        ? `主香調：${entry.accords.slice(0, 4).join(" · ")}`
+        : `${entry.brand} 個人收藏`,
+    remindsOf:
+      entry.rating > 0
+        ? `Fragrantica ${entry.rating.toFixed(2)}★（${entry.votes.toLocaleString()} 人評）`
+        : "待補充對比紀錄",
+    seasons,
+    tempRangeC,
+    occasions,
+    palettes,
+    outfitFormula: isHeavy
+      ? "深色大褸 / 西裝 / 針織晚裝穿搭"
+      : isFresh
+      ? "白 Tee / 淺色恤衫 / 清爽休閒穿搭"
+      : "針織 / 大地色工裝 / Smart Casual 穿搭",
+    sprayGuide: isHeavy ? "1–2 噴（鎖骨衫內，避免過濃）" : "2–3 噴（胸口 ＋ 頸側）",
+    maxSprays: isHeavy ? 2 : 3,
+    gymPolicy: isFresh && !isHeavy ? "pre_safe" : isHeavy ? "avoid" : "post_only",
+    wardPolicy: isSkinClean ? "briefing_safe" : isHeavy ? "avoid" : "interview",
+    personalNotes: "",
+  };
+}
+
+export const PUBLIC_STARTER_PERFUMES: Perfume[] = [
+  {
+    id: "starter-bleu-edp",
+    brand: "Chanel",
+    name: "Bleu de Chanel Eau de Parfum",
+    concentration: "EDP",
+    category: "full",
+    bottleMl: 100,
+    remainingMl: 90,
+    fragranticaRef: 4.43,
+    scentoFamily: "Wood & Root",
+    scentoSubfamily: "Sunlit Citrus",
+    scentoUrl: "https://www.fragrantica.com/perfume/chanel/bleu-de-chanel-eau-de-parfum-25967.html",
+    scentoVerified: false,
+    pyramid: {
+      top: ["Grapefruit", "Lemon", "Mint", "Pink Pepper"],
+      heart: ["Ginger", "Nutmeg", "Jasmine", "Iso E Super"],
+      base: ["Incense", "Amber", "Cedar", "Sandalwood", "Patchouli"],
+    },
+    longevity: "6–8 小時",
+    longevityHours: [6, 8],
+    imagery: "經典百搭柑橘琥珀木質調，上班、面試同約會零失手（示範香水，可隨時刪除）",
+    remindsOf: "Fragrantica 4.43★ 經典萬用男香基準",
+    seasons: ["spring", "autumn", "winter"],
+    tempRangeC: [12, 28],
+    occasions: ["campus", "interview", "cafe_date", "evening_date"],
+    palettes: ["athletic_clean", "evening_black"],
+    outfitFormula: "恤衫、針織、深色外套或 Smart Casual 全部百搭",
+    sprayGuide: "2–3 噴（胸口 ＋ 頸兩側）",
+    maxSprays: 3,
+    gymPolicy: "post_only",
+    wardPolicy: "interview",
+    personalNotes: "示範收藏：可直接編輯餘量，或由底部刪除並加入你自己嘅香水。",
+  },
+  {
+    id: "starter-another-13",
+    brand: "Le Labo",
+    name: "Another 13",
+    concentration: "EDP",
+    category: "full",
+    bottleMl: 50,
+    remainingMl: 42,
+    fragranticaRef: 4.03,
+    scentoFamily: "Skin Musk",
+    scentoUrl: "https://www.fragrantica.com/perfume/le-labo/another-13-10131.html",
+    scentoVerified: false,
+    pyramid: {
+      top: ["Pear", "Apple", "Citruses"],
+      heart: ["Ambrette", "Amyl Salicylate", "Moss", "Jasmine"],
+      base: ["Iso E Super", "Cetalox", "Ambrettolide", "Helvetolide"],
+    },
+    longevity: "7–9 小時",
+    longevityHours: [7, 9],
+    imagery: "清冷偽體香龍涎香醚＋潔淨雜誌紙張感，極度貼膚耐聞（示範香水，可隨時刪除）",
+    remindsOf: "極簡貼膚偽體香代表，疊噴萬用打底",
+    seasons: ["spring", "summer", "autumn", "winter"],
+    tempRangeC: [10, 34],
+    occasions: ["campus", "ward", "gym_pre", "gym_post", "interview", "sleep"],
+    palettes: ["athletic_clean", "ivy_knit"],
+    outfitFormula: "極簡白 Tee、衛衣、淺色恤衫或日常休閒裝",
+    sprayGuide: "2 噴（鎖骨衫內 ＋ 手腕）",
+    maxSprays: 2,
+    gymPolicy: "pre_safe",
+    wardPolicy: "briefing_safe",
+    personalNotes: "示範收藏：可試喺「疊噴實驗室」用佢做萬用打底。",
+  },
+  {
+    id: "starter-wood-sage",
+    brand: "Jo Malone London",
+    name: "Wood Sage & Sea Salt",
+    concentration: "EDC",
+    category: "full",
+    bottleMl: 100,
+    remainingMl: 75,
+    fragranticaRef: 4.19,
+    scentoFamily: "Salt & Mineral",
+    scentoUrl: "https://www.fragrantica.com/perfume/jo-malone-london/wood-sage-sea-salt-25529.html",
+    scentoVerified: false,
+    pyramid: {
+      top: ["Ambrette Seeds"],
+      heart: ["Sea Salt"],
+      base: ["Sage", "Grapefruit", "Red Algae"],
+    },
+    longevity: "3–5 小時",
+    longevityHours: [3, 5],
+    imagery: "清爽海風鼠尾草與微鹹礦物感，香港濕熱天零負擔（示範香水，可隨時刪除）",
+    remindsOf: "夏日高溫、運動前後同極簡日常清爽之選",
+    seasons: ["spring", "summer"],
+    tempRangeC: [20, 36],
+    occasions: ["campus", "summer_casual", "gym_pre", "gym_post", "cafe_date"],
+    palettes: ["athletic_clean", "workwear_earth"],
+    outfitFormula: "寬鬆棉 Tee、丹寧、大地色工裝或亞麻恤衫",
+    sprayGuide: "3–4 噴（鎖骨 ＋ 手腕 ＋ 衣領，可隨身補噴）",
+    maxSprays: 4,
+    gymPolicy: "pre_safe",
+    wardPolicy: "briefing_safe",
+    personalNotes: "示範收藏：夏天高溫首選，可試疊喺 Another 13 上面延長留香。",
+  },
+];

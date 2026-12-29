@@ -1,4 +1,4 @@
-const CACHE_NAME = "scent-cabinet-v3";
+const CACHE_NAME = "scent-cabinet-v4";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ const PRECACHE_URLS = [
   "./OFL.txt",
   "./icon.svg",
   "./manifest.webmanifest",
+  "./manifest-public.webmanifest",
 ];
 
 self.addEventListener("install", (event) => {

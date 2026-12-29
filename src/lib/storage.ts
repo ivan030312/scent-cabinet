@@ -3,6 +3,24 @@ import { INITIAL_PERFUMES } from "../data/perfumes";
 import type { LayeringRecipe, Perfume, WearLogEntry } from "../types";
 
 export const STORAGE_KEY = "scent-cabinet-state-v1";
+export const PUBLIC_STORAGE_KEY = "scent-cabinet-public-v1";
+
+export function detectPublicMode(): boolean {
+  if (typeof window === "undefined") return false;
+  const params = new URLSearchParams(window.location.search);
+  const mode = (params.get("mode") ?? "").toLowerCase();
+  return mode === "public" || mode === "blank" || mode === "guest";
+}
+
+export function getPublicShareUrl(): string {
+  if (typeof window === "undefined") {
+    return "https://ivan030312.github.io/scent-cabinet/?mode=public";
+  }
+  const url = new URL(window.location.href);
+  url.search = "?mode=public";
+  url.hash = "";
+  return url.toString();
+}
 
 export interface PersistedState {
   version: 1;
@@ -14,13 +32,13 @@ export interface PersistedState {
   theme: "light" | "dark";
 }
 
-export function getDefaultState(): PersistedState {
+export function getDefaultState(isPublic = false): PersistedState {
   const prefersDark =
     typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-color-scheme: dark)").matches;
   return {
     version: 1,
-    perfumes: INITIAL_PERFUMES,
+    perfumes: isPublic ? [] : INITIAL_PERFUMES,
     customRecipes: [],
     wearLogs: [],
     japanChecklist: {},
@@ -29,14 +47,18 @@ export function getDefaultState(): PersistedState {
   };
 }
 
-export function loadState(): PersistedState {
-  const fallback = getDefaultState();
+export function loadState(isPublic = false): PersistedState {
+  const fallback = getDefaultState(isPublic);
   if (typeof window === "undefined") return fallback;
+  const key = isPublic ? PUBLIC_STORAGE_KEY : STORAGE_KEY;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    if (!parsed || !Array.isArray(parsed.perfumes) || parsed.perfumes.length === 0) {
+    if (!parsed || !Array.isArray(parsed.perfumes)) {
+      return fallback;
+    }
+    if (!isPublic && parsed.perfumes.length === 0) {
       return fallback;
     }
     return {
@@ -57,10 +79,11 @@ export function loadState(): PersistedState {
   }
 }
 
-export function saveState(state: PersistedState): boolean {
+export function saveState(state: PersistedState, isPublic = false): boolean {
   if (typeof window === "undefined") return false;
+  const key = isPublic ? PUBLIC_STORAGE_KEY : STORAGE_KEY;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(key, JSON.stringify(state));
     return true;
   } catch {
     return false;
@@ -98,6 +121,9 @@ export function exportAsMarkdown(perfumes: Perfume[]): string {
   ].join("\n");
 }
 
-export function getAllRecipes(customRecipes: LayeringRecipe[]): LayeringRecipe[] {
-  return [...INITIAL_LAYERING_RECIPES, ...customRecipes];
+export function getAllRecipes(
+  customRecipes: LayeringRecipe[],
+  isPublic = false
+): LayeringRecipe[] {
+  return isPublic ? [...customRecipes] : [...INITIAL_LAYERING_RECIPES, ...customRecipes];
 }

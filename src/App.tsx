@@ -15,6 +15,7 @@ import { OverlapScanner } from "./components/OverlapScanner";
 import { TodayPicker } from "./components/TodayPicker";
 import { fetchHkoWeather } from "./lib/scentoClient";
 import {
+  detectPublicMode,
   getAllRecipes,
   getDefaultState,
   loadState,
@@ -50,12 +51,13 @@ const NAV_ITEMS: Array<{
 ];
 
 export function App() {
-  const [state, setState] = useState<PersistedState>(() => loadState());
+  const [isPublic] = useState<boolean>(() => detectPublicMode());
+  const [state, setState] = useState<PersistedState>(() => loadState(isPublic));
   const [activeTab, setActiveTab] = useState<ActiveTab>("today");
 
   // Selection state carried cleanly across views
   const [selectedPerfumeId, setSelectedPerfumeId] = useState<string | null>(
-    "neroli-outrenoir"
+    () => state.perfumes[0]?.id ?? null
   );
   const [highlightedRecipeId, setHighlightedRecipeId] = useState<string | null>(
     null
@@ -77,9 +79,9 @@ export function App() {
 
   // Persist to localStorage & apply theme
   useEffect(() => {
-    saveState(state);
+    saveState(state, isPublic);
     document.documentElement.dataset.theme = state.theme;
-  }, [state]);
+  }, [state, isPublic]);
 
   const refreshWeather = useCallback(async () => {
     setWeatherLoading(true);
@@ -111,7 +113,15 @@ export function App() {
     };
   }, []);
 
-  const allRecipes = getAllRecipes(state.customRecipes);
+  const allRecipes = getAllRecipes(state.customRecipes, isPublic);
+
+  function handleLoadStarters(starters: Perfume[]) {
+    setState((prev) => ({
+      ...prev,
+      perfumes: prev.perfumes.length === 0 ? starters : [...starters, ...prev.perfumes],
+    }));
+    if (starters[0]) setSelectedPerfumeId(starters[0].id);
+  }
 
   function handleUpdatePerfume(id: string, patch: Partial<Perfume>) {
     setState((prev) => ({
@@ -258,7 +268,8 @@ export function App() {
     }));
   }
 
-  const cabinetCountLabel = `${state.perfumes.length} 支香櫃`;
+  const cabinetCountLabel =
+    state.perfumes.length > 0 ? `${state.perfumes.length} 支香櫃` : "我的香櫃";
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--paper)] text-[var(--ink)] pb-20 md:pb-10">
@@ -268,7 +279,7 @@ export function App() {
           <div className="flex items-center gap-2.5">
             <span className="ts-title text-base text-[var(--ink)]">香櫃</span>
             <span className="hidden sm:inline text-xs text-[var(--ink-soft)]">
-              Scent Cabinet · HK
+              {isPublic ? "Scent Cabinet · 通用版" : "Scent Cabinet · HK"}
             </span>
           </div>
 
@@ -334,6 +345,7 @@ export function App() {
       <main className="mx-auto w-full max-w-[70rem] flex-1 px-4 py-6 sm:px-6">
         {activeTab === "today" && (
           <TodayPicker
+            isPublic={isPublic}
             perfumes={state.perfumes}
             recipes={allRecipes}
             weather={weather}
@@ -354,23 +366,30 @@ export function App() {
             onUndoLastLog={handleUndoLastLog}
             onInspectPerfume={handleInspectPerfume}
             onOpenRecipe={handleOpenRecipe}
+            onAddPerfume={handleAddPerfume}
+            onLoadStarters={handleLoadStarters}
+            onOpenScanner={() => setActiveTab("scanner")}
           />
         )}
 
         {activeTab === "cabinet" && (
           <CabinetDirectory
+            isPublic={isPublic}
             perfumes={state.perfumes}
             selectedId={selectedPerfumeId}
             onSelectId={setSelectedPerfumeId}
             onUpdatePerfume={handleUpdatePerfume}
             onAddPerfume={handleAddPerfume}
             onDeletePerfume={handleDeletePerfume}
+            onLoadStarters={handleLoadStarters}
+            onOpenScanner={() => setActiveTab("scanner")}
             wearLogs={state.wearLogs}
           />
         )}
 
         {activeTab === "layering" && (
           <LayeringLab
+            isPublic={isPublic}
             perfumes={state.perfumes}
             recipes={allRecipes}
             highlightedRecipeId={highlightedRecipeId}
@@ -378,11 +397,13 @@ export function App() {
             onSaveCustomRecipe={handleSaveCustomRecipe}
             onDeleteCustomRecipe={handleDeleteCustomRecipe}
             onInspectPerfume={handleInspectPerfume}
+            onOpenCabinet={() => setActiveTab("cabinet")}
           />
         )}
 
         {activeTab === "scanner" && (
           <OverlapScanner
+            isPublic={isPublic}
             perfumes={state.perfumes}
             includePlanned={state.includePlanned}
             japanChecklist={state.japanChecklist}
@@ -428,11 +449,13 @@ export function App() {
       {/* Backup & Wear Log modal */}
       {showBackup && (
         <BackupModal
+          isPublic={isPublic}
           state={state}
           onClose={() => setShowBackup(false)}
           onImportState={(next) => setState(next)}
           onResetAll={() => {
-            setState(getDefaultState());
+            setState(getDefaultState(isPublic));
+            setSelectedPerfumeId(null);
             setLastUndo(null);
           }}
           onDeleteLog={(logId) =>

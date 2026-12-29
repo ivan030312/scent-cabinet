@@ -16,14 +16,18 @@ import {
 } from "../lib/fragranticaCatalog";
 import { fetchScentoPortrait, searchScentoPerfumes } from "../lib/scentoClient";
 import type { BottleCategory, Perfume, Season, WearLogEntry } from "../types";
+import { PublicQuickAddCard } from "./PublicQuickAddCard";
 
 interface CabinetDirectoryProps {
+  isPublic?: boolean;
   perfumes: Perfume[];
   selectedId: string | null;
   onSelectId: (id: string | null) => void;
   onUpdatePerfume: (id: string, patch: Partial<Perfume>) => void;
   onAddPerfume: (perfume: Perfume) => void;
   onDeletePerfume: (id: string) => void;
+  onLoadStarters?: (starters: Perfume[]) => void;
+  onOpenScanner?: () => void;
   wearLogs: WearLogEntry[];
 }
 
@@ -41,14 +45,20 @@ const SEASON_LABELS: Record<Season, string> = {
 };
 
 export function CabinetDirectory({
+  isPublic = false,
   perfumes,
   selectedId,
   onSelectId,
   onUpdatePerfume,
   onAddPerfume,
   onDeletePerfume,
+  onLoadStarters,
+  onOpenScanner,
   wearLogs,
 }: CabinetDirectoryProps) {
+  const categoryLabels: Record<BottleCategory, string> = isPublic
+    ? { full: "正裝 / 隨身", planned: "預定願望", decant: "分裝 Decant" }
+    : CATEGORY_LABELS;
   const [query, setQuery] = useState("");
   const [catFilter, setCatFilter] = useState<"all" | BottleCategory>("all");
   const [quickFilter, setQuickFilter] = useState<
@@ -293,11 +303,12 @@ export function CabinetDirectory({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="ts-title m-0 text-[clamp(1.3rem,1.05rem+0.7vw,1.7rem)] text-[var(--ink)]">
-            個人香櫃目錄
+            {isPublic ? "我的香櫃目錄" : "個人香櫃目錄"}
           </h1>
           <p className="mt-1 mb-0 text-sm text-[var(--ink-muted)] tabular-nums">
-            正裝 {totals.fullCount} 支 · 預定 LV {totals.plannedCount} 支 · 分裝{" "}
-            {totals.decantCount} 支 · 總餘量 {totals.totalRemaining} ml（櫃評 8.9 → 9.1 / 10）
+            {isPublic
+              ? `正裝 ${totals.fullCount} 支 · 預定 ${totals.plannedCount} 支 · 分裝 ${totals.decantCount} 支 · 總餘量 ${totals.totalRemaining} ml`
+              : `正裝 ${totals.fullCount} 支 · 預定 LV ${totals.plannedCount} 支 · 分裝 ${totals.decantCount} 支 · 總餘量 ${totals.totalRemaining} ml（櫃評 8.9 → 9.1 / 10）`}
           </p>
         </div>
         <button
@@ -496,7 +507,7 @@ export function CabinetDirectory({
               [
                 ["all", `全部 ${perfumes.length}`],
                 ["full", `正裝 ${totals.fullCount}`],
-                ["planned", `預定 LV ${totals.plannedCount}`],
+                ["planned", `${isPublic ? "預定" : "預定 LV"} ${totals.plannedCount}`],
                 ["decant", `分裝 ${totals.decantCount}`],
               ] as const
             ).map(([key, label]) => (
@@ -522,11 +533,11 @@ export function CabinetDirectory({
             {(
               [
                 ["none", "不限場合"],
-                ["gym", "Gym 操前安全"],
-                ["ward", "非病房安全"],
+                ["gym", isPublic ? "運動前安全" : "Gym 操前安全"],
+                ["ward", isPublic ? "貼膚安全" : "非病房安全"],
                 ["interview", "見工 / 面試"],
                 ["winter", "秋冬適用"],
-                ["scento", "Scento 實測驗證"],
+                ...(isPublic ? [] : ([["scento", "Scento 實測驗證"]] as const)),
               ] as const
             ).map(([key, label]) => (
               <button
@@ -565,7 +576,18 @@ export function CabinetDirectory({
         </div>
       </div>
 
-      {/* Main Directory + Inspector split */}
+      {/* Empty state onboarding for public mode */}
+      {isPublic && perfumes.length === 0 && onLoadStarters ? (
+        <PublicQuickAddCard
+          onAddPerfume={(p) => {
+            onAddPerfume(p);
+            onSelectId(p.id);
+          }}
+          onLoadStarters={onLoadStarters}
+          onJumpToScanner={onOpenScanner}
+        />
+      ) : (
+      /* Main Directory + Inspector split */
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Index list (hidden on mobile when a bottle is explicitly open? Keep visible & jump smoothly, or use back link on mobile) */}
         <div
@@ -612,7 +634,7 @@ export function CabinetDirectory({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-xs text-[var(--ink-soft)] truncate">
-                        {p.brand} · {CATEGORY_LABELS[p.category]}
+                        {p.brand} · {categoryLabels[p.category]}
                       </div>
                       <div className="mt-0.5 text-sm font-semibold text-[var(--ink)] leading-snug">
                         {p.name}
@@ -736,7 +758,7 @@ export function CabinetDirectory({
                     className="ts-button !min-h-9 !px-3 !text-xs shrink-0"
                   >
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    日本買咗！轉為已入手
+                    {isPublic ? "已買到！轉為正式收藏" : "日本買咗！轉為已入手"}
                   </button>
                 </div>
               )}
@@ -761,7 +783,7 @@ export function CabinetDirectory({
                     </div>
                     {isLowStock(selectedPerfume) && (
                       <p className="mt-1 mb-0 text-xs font-medium text-[var(--warn-ink)]">
-                        餘量偏低（約 {estimateSprays(selectedPerfume.remainingMl)} 噴）— 建議留待 Grad Din／重要約會先噴，或考慮補買分裝／升級正裝。
+                        餘量偏低（約 {estimateSprays(selectedPerfume.remainingMl)} 噴）— 建議留待{isPublic ? "重要約會或正式場合" : " Grad Din／重要約會"}先噴，或考慮補買分裝／升級正裝。
                       </p>
                     )}
                   </div>
@@ -903,7 +925,9 @@ export function CabinetDirectory({
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[var(--ink-soft)]">最佳 173cm 美式穿搭</dt>
+                  <dt className="text-xs text-[var(--ink-soft)]">
+                    {isPublic ? "建議穿搭風格" : "最佳 173cm 美式穿搭"}
+                  </dt>
                   <dd className="m-0 mt-0.5 text-[var(--ink)]">
                     {selectedPerfume.outfitFormula}
                   </dd>
@@ -916,20 +940,32 @@ export function CabinetDirectory({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-[var(--ink-soft)]">實習與 Gym 禮儀</dt>
+                    <dt className="text-xs text-[var(--ink-soft)]">
+                      {isPublic ? "運動與密閉場合禮儀" : "實習與 Gym 禮儀"}
+                    </dt>
                     <dd className="m-0 mt-0.5 text-[var(--ink)]">
                       {selectedPerfume.gymPolicy === "pre_safe"
-                        ? "Gym 操前安全"
+                        ? isPublic
+                          ? "運動前安全"
+                          : "Gym 操前安全"
                         : selectedPerfume.gymPolicy === "post_only"
-                        ? "只適合 Gym 後沖涼"
-                        : "避開 Gym"}
+                        ? isPublic
+                          ? "只適合運動後沖涼"
+                          : "只適合 Gym 後沖涼"
+                        : "避開運動／Gym"}
                       {" · "}
                       {selectedPerfume.wardPolicy === "briefing_safe"
-                        ? "非病人簡報安全"
+                        ? isPublic
+                          ? "極輕貼膚安全"
+                          : "非病人簡報安全"
                         : selectedPerfume.wardPolicy === "interview"
-                        ? "HA 面試首選"
+                        ? isPublic
+                          ? "面試 / 職場首選"
+                          : "HA 面試首選"
                         : selectedPerfume.wardPolicy === "post_shift"
                         ? "放工減壓專用"
+                        : isPublic
+                        ? "避開敏感無香場合"
                         : "避開醫院病房"}
                     </dd>
                   </div>
@@ -992,12 +1028,14 @@ export function CabinetDirectory({
           ) : null}
         </div>
       </div>
+      )}
 
       {/* Wardrobe Balance & Gaps Reference Strip */}
+      {perfumes.length > 0 && (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="rounded-xl border border-[var(--edge)] bg-[var(--surface)] p-4">
           <h3 className="m-0 mb-2.5 text-sm font-semibold text-[var(--ink)]">
-            香調家族分佈（Scento 分類）
+            香調家族分佈
           </h3>
           <div className="flex flex-col gap-2">
             {familyDistribution.map(([fam, count]) => (
@@ -1021,18 +1059,41 @@ export function CabinetDirectory({
 
         <div className="rounded-xl border border-[var(--edge)] bg-[var(--surface)] p-4">
           <h3 className="m-0 mb-2.5 text-sm font-semibold text-[var(--ink)]">
-            真正剩餘空缺（日後擴充先睇呢兩類）
+            {isPublic ? "香櫃季節與風格平衡提示" : "真正剩餘空缺（日後擴充先睇呢兩類）"}
           </h3>
-          <div className="flex flex-col gap-2.5">
-            {WARDROBE_GAPS.map((gap) => (
-              <div key={gap.id} className="text-xs leading-relaxed">
-                <div className="font-semibold text-[var(--ink)]">{gap.title}</div>
-                <div className="text-[var(--ink-muted)] mt-0.5">{gap.detail}</div>
+          {isPublic ? (
+            <div className="flex flex-col gap-2 text-xs leading-relaxed text-[var(--ink-muted)]">
+              <div>
+                春夏清爽（春／夏適用）：
+                <strong className="text-[var(--ink)] tabular-nums">
+                  {" "}
+                  {perfumes.filter((p) => p.seasons.includes("summer") || p.seasons.includes("spring")).length} 支
+                </strong>
+                {" · "}秋冬暖調（秋／冬適用）：
+                <strong className="text-[var(--ink)] tabular-nums">
+                  {" "}
+                  {perfumes.filter((p) => p.seasons.includes("winter") || p.seasons.includes("autumn")).length} 支
+                </strong>
               </div>
-            ))}
-          </div>
+              <p className="m-0">
+                {perfumes.length < 3
+                  ? "加入 3 支以上後，去「買前防撞味」搜 24,256 支 Fragrantica 香水時就會自動幫你計重疊度同補位建議。"
+                  : "下次打算買新香前，可以直接去「買前防撞味」輸入香名，即掃有冇同你現有香櫃撞味。"}
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              {WARDROBE_GAPS.map((gap) => (
+                <div key={gap.id} className="text-xs leading-relaxed">
+                  <div className="font-semibold text-[var(--ink)]">{gap.title}</div>
+                  <div className="text-[var(--ink-muted)] mt-0.5">{gap.detail}</div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
+      )}
     </section>
   );
 }

@@ -1,10 +1,26 @@
 import { useMemo, useState } from "react";
-import { BarChart3, Check, Copy, Download, RotateCcw, Trash2, Upload, X } from "lucide-react";
-import { OCCASIONS } from "../data/occasions";
-import { exportAsMarkdown, type PersistedState } from "../lib/storage";
+import {
+  BarChart3,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  RotateCcw,
+  Share2,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import { getOccasions } from "../data/occasions";
+import {
+  exportAsMarkdown,
+  getPublicShareUrl,
+  type PersistedState,
+} from "../lib/storage";
 import type { Perfume, WearLogEntry } from "../types";
 
 interface BackupModalProps {
+  isPublic?: boolean;
   state: PersistedState;
   onClose: () => void;
   onImportState: (next: PersistedState) => void;
@@ -13,6 +29,7 @@ interface BackupModalProps {
 }
 
 export function BackupModal({
+  isPublic = false,
   state,
   onClose,
   onImportState,
@@ -20,14 +37,18 @@ export function BackupModal({
   onDeleteLog,
 }: BackupModalProps) {
   const [copiedMd, setCopiedMd] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+
+  const shareUrl = getPublicShareUrl();
+  const occasionsList = getOccasions(isPublic);
 
   const findPerfume = (id: string): Perfume | undefined =>
     state.perfumes.find((p) => p.id === id);
 
   const occasionLabel = (id: WearLogEntry["occasion"]) =>
-    OCCASIONS.find((o) => o.id === id)?.shortLabel ?? id;
+    occasionsList.find((o) => o.id === id)?.shortLabel ?? id;
 
   const analytics = useMemo(() => {
     const counts = new Map<string, number>();
@@ -95,6 +116,16 @@ export function BackupModal({
       window.setTimeout(() => setCopiedMd(false), 2500);
     } catch {
       setImportError("瀏覽器未能自動複製剪貼簿，請改用 JSON 備份下載。");
+    }
+  }
+
+  async function handleCopyShareUrl() {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedShare(true);
+      window.setTimeout(() => setCopiedShare(false), 2500);
+    } catch {
+      setImportError("未能自動複製網址，請直接手動複製上方連結。");
     }
   }
 
@@ -229,10 +260,54 @@ export function BackupModal({
           )}
         </div>
 
-        {/* Data portability between iPhone & PC / Antigravity */}
+        {/* Share universal blank link with friends */}
+        <div className="rounded-xl border border-[var(--edge)] bg-[var(--accent-soft)] p-4 flex flex-col gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)]">
+            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+            分享「朋友通用空白版」連結
+          </div>
+          <p className="m-0 text-xs text-[var(--ink-muted)] leading-relaxed">
+            傳以下專屬連結俾朋友，佢哋打開會係乾淨通用版（由 24,256 支 Fragrantica 香水庫自建自己香櫃，唔會見到你個人設定同收藏，亦唔會互相干擾）：
+          </p>
+          <div className="rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 py-1.5 text-xs font-mono text-[var(--ink)] break-all">
+            {shareUrl}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyShareUrl}
+              className="ts-button !min-h-8 !px-3 !text-xs"
+            >
+              {copiedShare ? (
+                <>
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  已複製朋友分享連結
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  一鍵複製分享連結
+                </>
+              )}
+            </button>
+            <a
+              href={shareUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="ts-button-secondary !min-h-8 !px-3 !text-xs"
+            >
+              新分頁預覽通用版
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+
+        {/* Data portability between iPhone & PC */}
         <div className="rounded-xl border border-[var(--edge)] bg-[var(--paper)] p-4 flex flex-col gap-3">
           <div className="text-xs text-[var(--ink-muted)] leading-relaxed">
-            所有餘量修改、日本清單、自訂疊噴同穿香紀錄都自動儲存喺此裝置瀏覽器（支援離線打開）。換機或想貼返畀 Antigravity 同步 `perfume-wardrobe` skill，可一鍵匯出：
+            {isPublic
+              ? "你所有香櫃收藏、餘量、自訂疊噴同穿香紀錄都獨立儲存喺呢部裝置瀏覽器（支援離線打開）。換機或想備份，可一鍵匯出："
+              : "所有餘量修改、日本清單、自訂疊噴同穿香紀錄都自動儲存喺此裝置瀏覽器（支援離線打開）。換機或想貼返畀 Antigravity 同步 `perfume-wardrobe` skill，可一鍵匯出："}
           </div>
           <div className="flex flex-wrap gap-2">
             <button
@@ -266,7 +341,7 @@ export function BackupModal({
               ) : (
                 <>
                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  複製 Markdown 同步 Skill
+                  {isPublic ? "複製 Markdown 清單" : "複製 Markdown 同步 Skill"}
                 </>
               )}
             </button>
@@ -332,7 +407,7 @@ export function BackupModal({
               className="inline-flex items-center gap-1 text-[var(--danger-ink)] hover:underline cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              重設返預設 24 支香櫃
+              {isPublic ? "清空本機香櫃資料" : "重設返預設 24 支香櫃"}
             </button>
           ) : (
             <div className="flex items-center gap-2">

@@ -132,3 +132,42 @@ export const WEATHER_PRESETS = [
   { label: "強冷氣室內", tempC: 22, humidity: 55 },
   { label: "濕熱夏天", tempC: 31, humidity: 84 },
 ];
+
+export function getOccasions(isPublic = false): OccasionMeta[] {
+  if (!isPublic) return OCCASIONS;
+  return OCCASIONS.map((o) => {
+    if (o.id === "ward") {
+      return {
+        ...o,
+        label: "無香 / 敏感密閉空間",
+        shortLabel: "無香・敏感",
+        description: "醫院、診所或對氣味敏感嘅密閉場所，建議免噴或極致貼膚。",
+        etiquetteBanner: {
+          level: "warning",
+          title: "敏感／密閉無香場所：建議免噴或極輕貼膚",
+          detail:
+            "避免刺激哮喘或過敏人士。下方只顯示櫃內最輕柔貼膚嘅淡香（上限 1–2 噴鎖骨衫內）。",
+        },
+      };
+    }
+    if (o.id === "gym_pre") {
+      return { ...o, label: "運動 / Gym 前", shortLabel: "運動前" };
+    }
+    if (o.id === "gym_post") {
+      return { ...o, label: "運動後沖涼出街", shortLabel: "運動後" };
+    }
+    if (o.id === "interview") {
+      return { ...o, label: "見工 / Presentation", shortLabel: "見工・匯報" };
+    }
+    if (o.id === "grad_din") {
+      return { ...o, label: "正式晚宴 / 飲宴", shortLabel: "晚宴・飲宴" };
+    }
+    if (o.id === "sleep") {
+      return {
+        ...o,
+        description: "冷氣房貼膚放鬆，幫助放工放學徹底切換心情。",
+      };
+    }
+    return o;
+  });
+}

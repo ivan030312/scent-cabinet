@@ -11,7 +11,7 @@ import {
   Thermometer,
 } from "lucide-react";
 import {
-  OCCASIONS,
+  getOccasions,
   OUTFIT_PALETTES,
   WEATHER_PRESETS,
 } from "../data/occasions";
@@ -23,8 +23,10 @@ import type {
   Perfume,
   WeatherState,
 } from "../types";
+import { PublicQuickAddCard } from "./PublicQuickAddCard";
 
 interface TodayPickerProps {
+  isPublic?: boolean;
   perfumes: Perfume[];
   recipes: LayeringRecipe[];
   weather: WeatherState;
@@ -43,9 +45,13 @@ interface TodayPickerProps {
   onUndoLastLog: () => void;
   onInspectPerfume: (perfumeId: string) => void;
   onOpenRecipe: (recipeId: string) => void;
+  onAddPerfume?: (perfume: Perfume) => void;
+  onLoadStarters?: (starters: Perfume[]) => void;
+  onOpenScanner?: () => void;
 }
 
 export function TodayPicker({
+  isPublic = false,
   perfumes,
   recipes,
   weather,
@@ -64,11 +70,15 @@ export function TodayPicker({
   onUndoLastLog,
   onInspectPerfume,
   onOpenRecipe,
+  onAddPerfume,
+  onLoadStarters,
+  onOpenScanner,
 }: TodayPickerProps) {
   const [showExclusions, setShowExclusions] = useState(false);
 
+  const occasionsList = getOccasions(isPublic);
   const occasionMeta =
-    OCCASIONS.find((o) => o.id === occasion) ?? OCCASIONS[0];
+    occasionsList.find((o) => o.id === occasion) ?? occasionsList[0];
 
   const result = recommendScents({
     perfumes,
@@ -77,7 +87,10 @@ export function TodayPicker({
     palette,
     weather,
     includePlanned,
+    isPublic,
   });
+
+  const hasPlanned = perfumes.some((p) => p.category === "planned");
 
   const activeCount = perfumes.filter(
     (p) => (includePlanned || p.category !== "planned") && p.remainingMl > 0
@@ -92,7 +105,11 @@ export function TodayPicker({
           今日噴邊支？
         </h1>
         <p className="mt-1.5 text-sm text-[var(--ink-muted)] font-normal">
-          按香港即時氣溫濕度、173cm 美式穿搭色系同病房／Gym 禮儀，由你 {activeCount} 支可用香水中篩出首選。
+          {isPublic
+            ? perfumes.length > 0
+              ? `按香港即時氣溫濕度、今日穿搭色系同場合禮儀，由你 ${activeCount} 支可用香水中篩出首選。`
+              : "按即時氣溫濕度、穿搭色系同場合禮儀幫你揀香。先加入幾支你擁有嘅香水即可開始！"
+            : `按香港即時氣溫濕度、173cm 美式穿搭色系同病房／Gym 禮儀，由你 ${activeCount} 支可用香水中篩出首選。`}
         </p>
       </div>
 
@@ -130,15 +147,17 @@ export function TodayPicker({
             />
             {weatherLoading ? "讀取中…" : "更新天文台"}
           </button>
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--ink-muted)] select-none">
-            <input
-              type="checkbox"
-              checked={includePlanned}
-              onChange={(e) => onTogglePlanned(e.target.checked)}
-              className="h-4 w-4 accent-[var(--accent)]"
-            />
-            計埋日本 LV 2 支
-          </label>
+          {(!isPublic || hasPlanned) && (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--ink-muted)] select-none">
+              <input
+                type="checkbox"
+                checked={includePlanned}
+                onChange={(e) => onTogglePlanned(e.target.checked)}
+                className="h-4 w-4 accent-[var(--accent)]"
+              />
+              {isPublic ? "計埋預定清單" : "計埋日本 LV 2 支"}
+            </label>
+          )}
         </div>
         {weatherError && (
           <p className="w-full text-xs text-[var(--warn-ink)] m-0">
@@ -160,7 +179,7 @@ export function TodayPicker({
             </span>
           </div>
           <div className="grid grid-cols-1 min-[340px]:grid-cols-2 sm:grid-cols-3 gap-2">
-            {OCCASIONS.map((item) => {
+            {occasionsList.map((item) => {
               const active = item.id === occasion;
               return (
                 <button
@@ -184,7 +203,7 @@ export function TodayPicker({
         {/* 2. Outfit palette selector with live swatches */}
         <div className="rounded-xl border border-[var(--edge)] bg-[var(--surface)] p-4">
           <h2 className="m-0 mb-3 text-sm font-semibold text-[var(--ink)]">
-            今日美式穿搭色系
+            {isPublic ? "今日穿搭色系" : "今日美式穿搭色系"}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {OUTFIT_PALETTES.map((item) => {
@@ -381,7 +400,9 @@ export function TodayPicker({
                 <div className="text-xs font-medium text-[var(--accent)]">
                   今日首選 · {result.topPick.perfume.brand}
                   {result.topPick.perfume.category === "planned"
-                    ? "（日本預定分裝）"
+                    ? isPublic
+                      ? "（預定願望清單）"
+                      : "（日本預定分裝）"
                     : ""}
                 </div>
                 <h2 className="ts-title mt-1 mb-0 text-2xl text-[var(--ink)] leading-snug">
@@ -436,7 +457,9 @@ export function TodayPicker({
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-[var(--ink-soft)]">配襯 173cm 美式穿搭</dt>
+                <dt className="text-xs text-[var(--ink-soft)]">
+                  {isPublic ? "建議穿搭風格" : "配襯 173cm 美式穿搭"}
+                </dt>
                 <dd className="m-0 mt-0.5 text-xs text-[var(--ink-muted)]">
                   {result.topPick.perfume.outfitFormula}
                 </dd>
@@ -459,15 +482,25 @@ export function TodayPicker({
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-xs text-[var(--ink-muted)] hover:text-[var(--accent)] underline"
                 >
-                  Scento 驗證三調
+                  {result.topPick.perfume.scentoUrl.includes("fragrantica.com")
+                    ? "Fragrantica 原頁"
+                    : "Scento 驗證三調"}
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               )}
             </div>
           </article>
+        ) : perfumes.length === 0 && isPublic && onAddPerfume && onLoadStarters ? (
+          <PublicQuickAddCard
+            onAddPerfume={onAddPerfume}
+            onLoadStarters={onLoadStarters}
+            onJumpToScanner={onOpenScanner}
+          />
         ) : (
           <div className="rounded-xl border border-[var(--edge)] bg-[var(--surface)] p-5 text-sm text-[var(--ink-muted)]">
-            目前冇符合條件兼有餘量嘅香水。試下開啟「計埋日本 LV 2 支」或者去香櫃補返餘量。
+            {isPublic
+              ? "目前香櫃入面冇符合呢個場合兼有餘量嘅香水。試下轉另一個場合，或者去「我的香櫃」加入更多香水。"
+              : "目前冇符合條件兼有餘量嘅香水。試下開啟「計埋日本 LV 2 支」或者去香櫃補返餘量。"}
           </div>
         )}
 
