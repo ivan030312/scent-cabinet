@@ -1,0 +1,989 @@
+import { useMemo, useState } from "react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ExternalLink,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
+import { WARDROBE_GAPS } from "../data/perfumes";
+import { fetchScentoPortrait, searchScentoPerfumes } from "../lib/scentoClient";
+import type { BottleCategory, Perfume, Season, WearLogEntry } from "../types";
+
+interface CabinetDirectoryProps {
+  perfumes: Perfume[];
+  selectedId: string | null;
+  onSelectId: (id: string | null) => void;
+  onUpdatePerfume: (id: string, patch: Partial<Perfume>) => void;
+  onAddPerfume: (perfume: Perfume) => void;
+  onDeletePerfume: (id: string) => void;
+  wearLogs: WearLogEntry[];
+}
+
+const CATEGORY_LABELS: Record<BottleCategory, string> = {
+  full: "正裝 / 隨身",
+  planned: "預定日本 LV",
+  decant: "分裝 Decant",
+};
+
+const SEASON_LABELS: Record<Season, string> = {
+  spring: "春",
+  summer: "夏",
+  autumn: "秋",
+  winter: "冬",
+};
+
+export function CabinetDirectory({
+  perfumes,
+  selectedId,
+  onSelectId,
+  onUpdatePerfume,
+  onAddPerfume,
+  onDeletePerfume,
+  wearLogs,
+}: CabinetDirectoryProps) {
+  const [query, setQuery] = useState("");
+  const [catFilter, setCatFilter] = useState<"all" | BottleCategory>("all");
+  const [quickFilter, setQuickFilter] = useState<
+    "none" | "gym" | "ward" | "interview" | "scento" | "winter"
+  >("none");
+  const [showAddForm, setShowAddForm] = useState(false);
+
+  // Add Perfume form state
+  const [newBrand, setNewBrand] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newConc, setNewConc] = useState("EDP");
+  const [newCat, setNewCat] = useState<BottleCategory>("full");
+  const [newMl, setNewMl] = useState("50");
+  const [newTop, setNewTop] = useState("");
+  const [newHeart, setNewHeart] = useState("");
+  const [newBase, setNewBase] = useState("");
+  const [newFamily, setNewFamily] = useState("Wood & Root");
+  const [newImagery, setNewImagery] = useState("");
+  const [newScentoUrl, setNewScentoUrl] = useState<string | undefined>(undefined);
+  const [newScentoVerified, setNewScentoVerified] = useState(false);
+  const [autofillLoading, setAutofillLoading] = useState(false);
+  const [autofillMsg, setAutofillMsg] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return perfumes.filter((p) => {
+      if (catFilter !== "all" && p.category !== catFilter) return false;
+      if (quickFilter === "gym" && p.gymPolicy !== "pre_safe") return false;
+      if (quickFilter === "ward" && p.wardPolicy !== "briefing_safe") return false;
+      if (
+        quickFilter === "interview" &&
+        p.wardPolicy !== "interview" &&
+        p.wardPolicy !== "briefing_safe"
+      )
+        return false;
+      if (quickFilter === "scento" && !p.scentoVerified) return false;
+      if (quickFilter === "winter" && !p.seasons.includes("winter")) return false;
+      if (!q) return true;
+      const haystack = [
+        p.brand,
+        p.name,
+        p.scentoFamily,
+        p.scentoSubfamily ?? "",
+        p.imagery,
+        p.remindsOf,
+        ...p.pyramid.top,
+        ...p.pyramid.heart,
+        ...p.pyramid.base,
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [perfumes, query, catFilter, quickFilter]);
+
+  const totals = useMemo(() => {
+    const shownRemaining = filtered.reduce((acc, p) => acc + p.remainingMl, 0);
+    const totalRemaining = perfumes.reduce((acc, p) => acc + p.remainingMl, 0);
+    const fullCount = perfumes.filter((p) => p.category === "full").length;
+    const plannedCount = perfumes.filter((p) => p.category === "planned").length;
+    const decantCount = perfumes.filter((p) => p.category === "decant").length;
+    return {
+      shownRemaining: Math.round(shownRemaining * 10) / 10,
+      totalRemaining: Math.round(totalRemaining * 10) / 10,
+      fullCount,
+      plannedCount,
+      decantCount,
+    };
+  }, [filtered, perfumes]);
+
+  const familyDistribution = useMemo(() => {
+    const counts = new Map<string, number>();
+    perfumes.forEach((p) => {
+      counts.set(p.scentoFamily, (counts.get(p.scentoFamily) ?? 0) + 1);
+    });
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
+  }, [perfumes]);
+
+  const selectedPerfume = useMemo(
+    () => perfumes.find((p) => p.id === selectedId) ?? filtered[0] ?? null,
+    [perfumes, selectedId, filtered]
+  );
+
+  const selectedWearCount = useMemo(() => {
+    if (!selectedPerfume) return 0;
+    return wearLogs.filter((l) => l.perfumeIds.includes(selectedPerfume.id)).length;
+  }, [wearLogs, selectedPerfume]);
+
+  async function handleScentoAutofill() {
+    const q = `${newBrand} ${newName}`.trim();
+    if (!q) {
+      setAutofillMsg("請先輸入品牌或香水名稱再向 Scento 查詢。");
+      return;
+    }
+    setAutofillLoading(true);
+    setAutofillMsg(null);
+    try {
+      const search = await searchScentoPerfumes(q);
+      if (search.matches.length === 0) {
+        setAutofillMsg("Scento 數據庫未收錄呢支香，你可以直接手動填入香調。");
+        return;
+      }
+      const first = search.matches[0];
+      const portrait = await fetchScentoPortrait(first.id);
+      setNewBrand(portrait.house || newBrand);
+      setNewName(portrait.name || newName);
+      if (portrait.concentration) {
+        setNewConc(
+          portrait.concentration.toLowerCase().includes("extrait")
+            ? "Extrait"
+            : portrait.concentration.toLowerCase().includes("toilette")
+            ? "EDT"
+            : "EDP"
+        );
+      }
+      setNewFamily(portrait.family || "Wood & Root");
+      setNewTop(portrait.pyramid.top.join(", "));
+      setNewHeart(portrait.pyramid.heart.join(", "));
+      setNewBase(portrait.pyramid.base.join(", "));
+      if (!newImagery && portrait.character) {
+        setNewImagery(portrait.character);
+      }
+      setNewScentoUrl(portrait.scentoUrl);
+      setNewScentoVerified(true);
+      setAutofillMsg(`已從 Scento 填入「${portrait.house} – ${portrait.name}」官方三調。`);
+    } catch (err) {
+      setAutofillMsg(
+        err instanceof Error ? err.message : "暫時未能連線至 Scento，可先手動輸入。"
+      );
+    } finally {
+      setAutofillLoading(false);
+    }
+  }
+
+  function handleCreatePerfume(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newBrand.trim() || !newName.trim()) {
+      setFormError("請填寫品牌同香水名稱。");
+      return;
+    }
+    const ml = Math.max(1, Number(newMl) || 50);
+    const slug = `${newBrand}-${newName}`
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+    const splitNotes = (raw: string) =>
+      raw
+        .split(/[,，、]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+    const created: Perfume = {
+      id: `${slug || "custom"}-${Date.now().toString(36)}`,
+      brand: newBrand.trim(),
+      name: newName.trim(),
+      concentration: newConc.trim() || "EDP",
+      category: newCat,
+      bottleMl: ml,
+      remainingMl: ml,
+      scentoFamily: newFamily,
+      scentoUrl: newScentoUrl,
+      scentoVerified: newScentoVerified,
+      pyramid: {
+        top: splitNotes(newTop),
+        heart: splitNotes(newHeart),
+        base: splitNotes(newBase),
+      },
+      longevity: "5–7 小時",
+      longevityHours: [5, 7],
+      imagery: newImagery.trim() || "個人新增收藏",
+      remindsOf: "待補充對比紀錄",
+      seasons: ["spring", "autumn"],
+      tempRangeC: [15, 28],
+      occasions: ["campus", "cafe_date"],
+      palettes: ["athletic_clean", "ivy_knit"],
+      outfitFormula: "按香調配襯合適美式日常穿搭",
+      sprayGuide: "2–3 噴（胸口 ＋ 頸側）",
+      maxSprays: 3,
+      gymPolicy: "post_only",
+      wardPolicy: "avoid",
+      personalNotes: "",
+    };
+
+    onAddPerfume(created);
+    onSelectId(created.id);
+    setShowAddForm(false);
+    setNewBrand("");
+    setNewName("");
+    setNewTop("");
+    setNewHeart("");
+    setNewBase("");
+    setNewImagery("");
+    setNewScentoUrl(undefined);
+    setNewScentoVerified(false);
+    setAutofillMsg(null);
+    setFormError(null);
+  }
+
+  const hasFilters = query.trim() !== "" || catFilter !== "all" || quickFilter !== "none";
+
+  function adjustRemaining(p: Perfume, delta: number) {
+    const next = Math.max(0, Math.min(p.bottleMl, Math.round((p.remainingMl + delta) * 10) / 10));
+    onUpdatePerfume(p.id, { remainingMl: next });
+  }
+
+  return (
+    <section className="flex flex-col gap-5" aria-label="個人香水櫃管理">
+      {/* Header & Reconciled Totals */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="ts-title m-0 text-[clamp(1.3rem,1.05rem+0.7vw,1.7rem)] text-[var(--ink)]">
+            個人香櫃目錄
+          </h1>
+          <p className="mt-1 mb-0 text-sm text-[var(--ink-muted)] tabular-nums">
+            正裝 {totals.fullCount} 支 · 預定 LV {totals.plannedCount} 支 · 分裝{" "}
+            {totals.decantCount} 支 · 總餘量 {totals.totalRemaining} ml（櫃評 8.9 → 9.1 / 10）
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowAddForm((v) => !v)}
+          className="ts-button !min-h-10 !px-3.5 !text-sm"
+        >
+          {showAddForm ? (
+            <>
+              <X className="h-4 w-4" aria-hidden="true" />
+              取消新增
+            </>
+          ) : (
+            <>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              新增香水
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Add Perfume Form (dedicated clean panel) */}
+      {showAddForm && (
+        <form
+          onSubmit={handleCreatePerfume}
+          className="rounded-2xl border border-[var(--edge-strong)] bg-[var(--surface)] p-5 flex flex-col gap-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="m-0 text-base font-semibold text-[var(--ink)]">
+              新增香水到香櫃
+            </h2>
+            <button
+              type="button"
+              onClick={handleScentoAutofill}
+              disabled={autofillLoading}
+              className="ts-button-secondary !min-h-8 !px-3 !text-xs"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+              {autofillLoading ? "查詢 Scento 中…" : "用 Scento 自動填入官方三調"}
+            </button>
+          </div>
+          {autofillMsg && (
+            <p className="m-0 text-xs text-[var(--accent)]">{autofillMsg}</p>
+          )}
+          {formError && (
+            <p className="m-0 text-xs text-[var(--danger-ink)]">{formError}</p>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-[var(--ink-muted)]">品牌 *</span>
+              <input
+                type="text"
+                value={newBrand}
+                onChange={(e) => setNewBrand(e.target.value)}
+                placeholder="例如 Diptyque"
+                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)]"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-[var(--ink-muted)]">香水名稱 *</span>
+              <input
+                type="text"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="例如 Tam Dao"
+                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)]"
+              />
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-[var(--ink-muted)]">濃度</span>
+                <input
+                  type="text"
+                  value={newConc}
+                  onChange={(e) => setNewConc(e.target.value)}
+                  className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 text-[var(--ink)]"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-[var(--ink-muted)]">容量 ml</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={newMl}
+                  onChange={(e) => setNewMl(e.target.value)}
+                  className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 tabular-nums text-[var(--ink)]"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-[var(--ink-muted)]">分類</span>
+                <select
+                  value={newCat}
+                  onChange={(e) => setNewCat(e.target.value as BottleCategory)}
+                  className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-2 py-2 text-[var(--ink)]"
+                >
+                  <option value="full">正裝</option>
+                  <option value="decant">分裝</option>
+                  <option value="planned">預定</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-[var(--ink-muted)]">前調（逗號分隔）</span>
+              <input
+                type="text"
+                value={newTop}
+                onChange={(e) => setNewTop(e.target.value)}
+                placeholder="Bergamot, Cypress"
+                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)]"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-[var(--ink-muted)]">中調</span>
+              <input
+                type="text"
+                value={newHeart}
+                onChange={(e) => setNewHeart(e.target.value)}
+                placeholder="Sandalwood, Cedar"
+                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)]"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-[var(--ink-muted)]">基調</span>
+              <input
+                type="text"
+                value={newBase}
+                onChange={(e) => setNewBase(e.target.value)}
+                placeholder="White Musk, Amber"
+                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)]"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-[var(--ink-muted)]">Scento 家族</span>
+              <input
+                type="text"
+                value={newFamily}
+                onChange={(e) => setNewFamily(e.target.value)}
+                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)]"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-[var(--ink-muted)]">氣味畫面／短評</span>
+              <input
+                type="text"
+                value={newImagery}
+                onChange={(e) => setNewImagery(e.target.value)}
+                placeholder="例如：乾燥安靜嘅寺廟檀木，零甜味"
+                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)]"
+              />
+            </label>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAddForm(false)}
+              className="ts-button-secondary"
+            >
+              取消
+            </button>
+            <button type="submit" className="ts-button">
+              加入香櫃
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Search & visible filters */}
+      <div className="rounded-xl border border-[var(--edge)] bg-[var(--surface)] p-3.5 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[14rem]">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-soft)]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜尋品牌、香名或香調（例如 tea、fig、neroli、mint、oud）"
+              aria-label="搜尋香櫃"
+              className="w-full rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] py-2 pl-9 pr-3 text-sm text-[var(--ink)] placeholder:text-[var(--ink-soft)]"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="分類篩選">
+            {(
+              [
+                ["all", `全部 ${perfumes.length}`],
+                ["full", `正裝 ${totals.fullCount}`],
+                ["planned", `預定 LV ${totals.plannedCount}`],
+                ["decant", `分裝 ${totals.decantCount}`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setCatFilter(key)}
+                aria-pressed={catFilter === key}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                  catFilter === key
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)]"
+                    : "border-[var(--edge)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ["none", "不限場合"],
+                ["gym", "Gym 操前安全"],
+                ["ward", "非病房安全"],
+                ["interview", "見工 / 面試"],
+                ["winter", "秋冬適用"],
+                ["scento", "Scento 實測驗證"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setQuickFilter(key)}
+                aria-pressed={quickFilter === key}
+                className={`rounded-md px-2.5 py-1 cursor-pointer transition-colors ${
+                  quickFilter === key
+                    ? "bg-[var(--accent)] text-[var(--accent-ink)] font-medium"
+                    : "bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-3 text-[var(--ink-soft)] tabular-nums">
+            <span>
+              顯示 {filtered.length} / {perfumes.length} 支（餘 {totals.shownRemaining} ml）
+            </span>
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setCatFilter("all");
+                  setQuickFilter("none");
+                }}
+                className="text-[var(--accent)] underline cursor-pointer"
+              >
+                重設篩選
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Directory + Inspector split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left: Index list (hidden on mobile when a bottle is explicitly open? Keep visible & jump smoothly, or use back link on mobile) */}
+        <div
+          className={`lg:col-span-5 flex flex-col gap-2 ${
+            selectedId ? "hidden lg:flex" : "flex"
+          }`}
+        >
+          {filtered.length === 0 ? (
+            <div className="rounded-xl border border-[var(--edge)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--ink-muted)]">
+              搵唔到符合條件嘅香水。
+              <div className="mt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setCatFilter("all");
+                    setQuickFilter("none");
+                  }}
+                  className="ts-button-secondary"
+                >
+                  清除篩選重試
+                </button>
+              </div>
+            </div>
+          ) : (
+            filtered.map((p) => {
+              const isSelected = selectedPerfume?.id === p.id;
+              const pct = Math.min(
+                100,
+                Math.round((p.remainingMl / Math.max(1, p.bottleMl)) * 100)
+              );
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onSelectId(p.id)}
+                  aria-current={isSelected ? "true" : undefined}
+                  className={`w-full rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                    isSelected
+                      ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                      : "border-[var(--edge)] bg-[var(--surface)] hover:border-[var(--edge-strong)]"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs text-[var(--ink-soft)] truncate">
+                        {p.brand} · {CATEGORY_LABELS[p.category]}
+                      </div>
+                      <div className="mt-0.5 text-sm font-semibold text-[var(--ink)] leading-snug">
+                        {p.name}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0 tabular-nums">
+                      <div className="text-sm font-semibold text-[var(--ink)]">
+                        {p.remainingMl} ml
+                      </div>
+                      <div className="text-[11px] text-[var(--ink-soft)]">
+                        / {p.bottleMl}ml {p.concentration}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
+                    <div
+                      className="h-full rounded-full bg-[var(--accent)] transition-all"
+                      style={{ width: `${pct}%`, opacity: p.category === "planned" ? 0.45 : 0.85 }}
+                    />
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
+                    <span className="truncate">{p.scentoFamily}</span>
+                    <span className="shrink-0 tabular-nums">
+                      {p.longevity}
+                      {p.scentoVerified ? " · Scento" : ""}
+                    </span>
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        {/* Right: Persistent Inspector (Edit beside Effect) */}
+        <div
+          className={`lg:col-span-7 lg:sticky lg:top-20 ${
+            selectedId ? "block" : "hidden lg:block"
+          }`}
+        >
+          {selectedPerfume ? (
+            <article className="rounded-2xl border border-[var(--edge-strong)] bg-[var(--surface)] p-5 flex flex-col gap-5">
+              {/* Mobile back link */}
+              <div className="flex items-center justify-between lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => onSelectId(null)}
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--accent)] cursor-pointer"
+                >
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  返回香櫃列表（{filtered.length} 支）
+                </button>
+              </div>
+
+              {/* Header */}
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="text-xs text-[var(--ink-soft)]">
+                    {selectedPerfume.brand} · {selectedPerfume.concentration} ·{" "}
+                    {selectedPerfume.scentoFamily}
+                    {selectedPerfume.scentoSubfamily
+                      ? ` / ${selectedPerfume.scentoSubfamily}`
+                      : ""}
+                  </div>
+                  <h2 className="ts-title mt-1 mb-0 text-2xl text-[var(--ink)]">
+                    {selectedPerfume.name}
+                  </h2>
+                  <p className="mt-1 mb-0 text-sm text-[var(--ink-muted)]">
+                    {selectedPerfume.imagery}
+                  </p>
+                </div>
+
+                <div className="flex flex-col items-end gap-1 text-xs tabular-nums text-[var(--ink-muted)]">
+                  {selectedPerfume.fragranticaRef ? (
+                    <span className="font-semibold text-[var(--ink)]">
+                      Fragrantica ~{selectedPerfume.fragranticaRef.toFixed(2)}★
+                    </span>
+                  ) : (
+                    <span>{selectedPerfume.originNote ?? "小眾香"}</span>
+                  )}
+                  <span>留香 {selectedPerfume.longevity}</span>
+                  <span>
+                    季節：{selectedPerfume.seasons.map((s) => SEASON_LABELS[s]).join(" / ")}（
+                    {selectedPerfume.tempRangeC[0]}–{selectedPerfume.tempRangeC[1]}°C）
+                  </span>
+                </div>
+              </div>
+
+              {/* Planned LV convert banner */}
+              {selectedPerfume.category === "planned" && (
+                <div
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm"
+                  style={{
+                    backgroundColor: "var(--warn-bg)",
+                    borderColor: "var(--warn-edge)",
+                    color: "var(--warn-ink)",
+                  }}
+                >
+                  <div>
+                    <div className="font-semibold">預定入手項目</div>
+                    <div className="text-xs opacity-90">
+                      {selectedPerfume.plannedMeta ?? "買到並分裝完成後，可一鍵轉為正式收藏。"}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdatePerfume(selectedPerfume.id, {
+                        category: "full",
+                        plannedMeta: undefined,
+                      })
+                    }
+                    className="ts-button !min-h-9 !px-3 !text-xs shrink-0"
+                  >
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    日本買咗！轉為已入手
+                  </button>
+                </div>
+              )}
+
+              {/* Live Remaining ML Editor (Edits beside their effect) */}
+              <div className="rounded-xl border border-[var(--edge)] bg-[var(--surface-subtle)] p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div>
+                    <span className="text-xs text-[var(--ink-soft)]">目前餘量追蹤</span>
+                    <div className="text-xl font-semibold text-[var(--ink)] tabular-nums">
+                      {selectedPerfume.remainingMl} ml{" "}
+                      <span className="text-sm font-normal text-[var(--ink-muted)]">
+                        / {selectedPerfume.bottleMl} ml（
+                        {Math.round(
+                          (selectedPerfume.remainingMl /
+                            Math.max(1, selectedPerfume.bottleMl)) *
+                            100
+                        )}
+                        %）
+                      </span>
+                    </div>
+                  </div>
+                  <span className="text-xs text-[var(--ink-soft)] tabular-nums">
+                    已記錄穿香 {selectedWearCount} 次
+                  </span>
+                </div>
+
+                <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[var(--surface)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--accent)] transition-all"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        (selectedPerfume.remainingMl /
+                          Math.max(1, selectedPerfume.bottleMl)) *
+                          100
+                      )}%`,
+                    }}
+                  />
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => adjustRemaining(selectedPerfume, -0.3)}
+                    className="ts-button-secondary !min-h-8 !px-2.5 !text-xs tabular-nums"
+                  >
+                    -0.3 ml（3 噴）
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => adjustRemaining(selectedPerfume, -1)}
+                    className="ts-button-secondary !min-h-8 !px-2.5 !text-xs tabular-nums"
+                  >
+                    -1 ml
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => adjustRemaining(selectedPerfume, 1)}
+                    className="ts-button-secondary !min-h-8 !px-2.5 !text-xs tabular-nums"
+                  >
+                    +1 ml
+                  </button>
+                  <label className="ml-auto inline-flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
+                    <span>實數</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={0}
+                      max={selectedPerfume.bottleMl}
+                      value={selectedPerfume.remainingMl}
+                      onChange={(e) => {
+                        const val = Math.max(
+                          0,
+                          Math.min(selectedPerfume.bottleMl, Number(e.target.value) || 0)
+                        );
+                        onUpdatePerfume(selectedPerfume.id, { remainingMl: val });
+                      }}
+                      className="w-16 rounded-md border border-[var(--edge-strong)] bg-[var(--surface)] px-2 py-1 text-right tabular-nums text-[var(--ink)]"
+                    />
+                    <span>ml</span>
+                  </label>
+                </div>
+
+                {selectedPerfume.sizeUnconfirmed && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--edge)] pt-2.5 text-xs text-[var(--warn-ink)]">
+                    <span>此支容量尚未核實，可直接點選實際瓶身容量：</span>
+                    {[30, 50, 75, 100].map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        onClick={() =>
+                          onUpdatePerfume(selectedPerfume.id, {
+                            bottleMl: size,
+                            remainingMl: Math.min(selectedPerfume.remainingMl, size),
+                            sizeUnconfirmed: false,
+                          })
+                        }
+                        className="rounded-md border border-[var(--warn-edge)] bg-[var(--surface)] px-2 py-0.5 text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer tabular-nums"
+                      >
+                        {size}ml
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Verified Note Pyramid */}
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                  <h3 className="m-0 text-sm font-semibold text-[var(--ink)]">
+                    三調香材金字塔
+                  </h3>
+                  {selectedPerfume.scentoVerified && selectedPerfume.scentoUrl ? (
+                    <a
+                      href={selectedPerfume.scentoUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-[var(--accent)] hover:underline"
+                    >
+                      Scento 官方驗證 · scento.com
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <span className="text-xs text-[var(--ink-soft)]">
+                      品牌官方／Fragrantica 參考
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-sm">
+                  {(
+                    [
+                      ["前調 Top", selectedPerfume.pyramid.top],
+                      ["中調 Heart", selectedPerfume.pyramid.heart],
+                      ["基調 Base", selectedPerfume.pyramid.base],
+                    ] as const
+                  ).map(([tier, notes]) => (
+                    <div
+                      key={tier}
+                      className="rounded-xl border border-[var(--edge)] bg-[var(--paper)] p-3"
+                    >
+                      <div className="text-xs text-[var(--ink-soft)] mb-1">{tier}</div>
+                      <div className="text-xs leading-relaxed text-[var(--ink)]">
+                        {notes.length > 0 ? notes.join(" · ") : "—"}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Styling, Imagery, Etiquette */}
+              <dl className="m-0 grid gap-3 text-sm">
+                <div>
+                  <dt className="text-xs text-[var(--ink-soft)]">似啲咩／參考比較</dt>
+                  <dd className="m-0 mt-0.5 text-[var(--ink)]">
+                    {selectedPerfume.remindsOf}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[var(--ink-soft)]">最佳 173cm 美式穿搭</dt>
+                  <dd className="m-0 mt-0.5 text-[var(--ink)]">
+                    {selectedPerfume.outfitFormula}
+                  </dd>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <dt className="text-xs text-[var(--ink-soft)]">建議噴法</dt>
+                    <dd className="m-0 mt-0.5 text-[var(--ink)]">
+                      {selectedPerfume.sprayGuide}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[var(--ink-soft)]">實習與 Gym 禮儀</dt>
+                    <dd className="m-0 mt-0.5 text-[var(--ink)]">
+                      {selectedPerfume.gymPolicy === "pre_safe"
+                        ? "Gym 操前安全"
+                        : selectedPerfume.gymPolicy === "post_only"
+                        ? "只適合 Gym 後沖涼"
+                        : "避開 Gym"}
+                      {" · "}
+                      {selectedPerfume.wardPolicy === "briefing_safe"
+                        ? "非病人簡報安全"
+                        : selectedPerfume.wardPolicy === "interview"
+                        ? "HA 面試首選"
+                        : selectedPerfume.wardPolicy === "post_shift"
+                        ? "放工減壓專用"
+                        : "避開醫院病房"}
+                    </dd>
+                  </div>
+                </div>
+              </dl>
+
+              {/* Personal notes editor */}
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span className="text-xs text-[var(--ink-soft)]">個人筆記（自動儲存在此裝置）</span>
+                <textarea
+                  rows={2}
+                  value={selectedPerfume.personalNotes ?? ""}
+                  onChange={(e) =>
+                    onUpdatePerfume(selectedPerfume.id, {
+                      personalNotes: e.target.value,
+                    })
+                  }
+                  placeholder="記低實測留香、入手價、批次或配搭心得…"
+                  className="w-full rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] p-2.5 text-sm text-[var(--ink)]"
+                />
+              </label>
+
+              {/* Footer actions */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--edge)] pt-3 text-xs">
+                <label className="inline-flex items-center gap-2 text-[var(--ink-muted)]">
+                  <span>狀態分類</span>
+                  <select
+                    value={selectedPerfume.category}
+                    onChange={(e) =>
+                      onUpdatePerfume(selectedPerfume.id, {
+                        category: e.target.value as BottleCategory,
+                      })
+                    }
+                    className="rounded-md border border-[var(--edge-strong)] bg-[var(--paper)] px-2 py-1 text-[var(--ink)]"
+                  >
+                    <option value="full">正裝 / 隨身</option>
+                    <option value="planned">預定入手</option>
+                    <option value="decant">分裝 Decant</option>
+                  </select>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        `確定由香櫃移除「${selectedPerfume.brand} – ${selectedPerfume.name}」？（可隨時喺備份重設）`
+                      )
+                    ) {
+                      onDeletePerfume(selectedPerfume.id);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 text-[var(--danger-ink)] hover:underline cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  移除呢支香
+                </button>
+              </div>
+            </article>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Wardrobe Balance & Gaps Reference Strip */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="rounded-xl border border-[var(--edge)] bg-[var(--surface)] p-4">
+          <h3 className="m-0 mb-2.5 text-sm font-semibold text-[var(--ink)]">
+            香調家族分佈（Scento 分類）
+          </h3>
+          <div className="flex flex-col gap-2">
+            {familyDistribution.map(([fam, count]) => (
+              <div key={fam} className="flex items-center gap-3 text-xs">
+                <span className="w-28 shrink-0 text-[var(--ink-muted)]">{fam}</span>
+                <div className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--surface-subtle)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--accent)]"
+                    style={{
+                      width: `${Math.round((count / Math.max(1, perfumes.length)) * 100)}%`,
+                    }}
+                  />
+                </div>
+                <span className="w-10 text-right tabular-nums text-[var(--ink)] font-medium">
+                  {count} 支
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[var(--edge)] bg-[var(--surface)] p-4">
+          <h3 className="m-0 mb-2.5 text-sm font-semibold text-[var(--ink)]">
+            真正剩餘空缺（日後擴充先睇呢兩類）
+          </h3>
+          <div className="flex flex-col gap-2.5">
+            {WARDROBE_GAPS.map((gap) => (
+              <div key={gap.id} className="text-xs leading-relaxed">
+                <div className="font-semibold text-[var(--ink)]">{gap.title}</div>
+                <div className="text-[var(--ink-muted)] mt-0.5">{gap.detail}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

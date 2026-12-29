@@ -1,0 +1,195 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #faf8f5;
+  --surface: #ffffff;
+  --surface-subtle: #f3efe8;
+  --edge: #e5dfd5;
+  --edge-strong: #d3cabd;
+  --ink: #191816;
+  --ink-muted: #49453e;
+  --ink-soft: #5c574f;
+  --accent: #1f5e55;
+  --accent-hover: #174942;
+  --accent-soft: #e6f0ee;
+  --accent-ink: #ffffff;
+  --warn-bg: #fdf5e7;
+  --warn-edge: #e7c994;
+  --warn-ink: #7d480c;
+  --danger-bg: #fbeeee;
+  --danger-ink: #8f2d2d;
+  --ok-bg: #e8f3ec;
+  --ok-ink: #1b5c3a;
+  --space: clamp(0.875rem, 2.2vw, 2rem);
+}
+
+html[data-theme="dark"] {
+  --paper: #111110;
+  --surface: #1a1917;
+  --surface-subtle: #22201d;
+  --edge: #2e2b27;
+  --edge-strong: #413d37;
+  --ink: #f4f1ea;
+  --ink-muted: #c2bbb0;
+  --ink-soft: #aba49a;
+  --accent: #52b0a0;
+  --accent-hover: #67c2b3;
+  --accent-soft: #172e2a;
+  --accent-ink: #0c1715;
+  --warn-bg: #292013;
+  --warn-edge: #5d4420;
+  --warn-ink: #f0be73;
+  --danger-bg: #2c1818;
+  --danger-ink: #f09797;
+  --ok-bg: #15281e;
+  --ok-ink: #7fd4a4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: "Public Sans", "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ts-title {
+  font-family: "Public Sans", "Noto Sans TC", "PingFang HK", system-ui, sans-serif;
+  font-weight: 630;
+  letter-spacing: normal;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Taste Skill spotlight layout (adapted cleanly for desktop + phone) */
+.ts-spotlight {
+  box-sizing: border-box;
+  display: grid;
+  gap: 1.25rem var(--space);
+  align-items: start;
+  grid-template-columns: minmax(0, 5fr) minmax(20rem, 4fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "title scope"
+    "work detail";
+}
+
+.ts-spotlight > .title {
+  grid-area: title;
+  margin: 0;
+  font-weight: 630;
+  line-height: 1.22;
+  font-size: clamp(1.3rem, 1rem + 0.7vw, 1.75rem);
+}
+
+.ts-spotlight > .scope {
+  grid-area: scope;
+  align-self: center;
+}
+
+.ts-spotlight > .work {
+  grid-area: work;
+  min-width: 0;
+}
+
+.ts-spotlight > .detail {
+  grid-area: detail;
+  min-width: 0;
+}
+
+@media (max-width: 860px) {
+  .ts-spotlight {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      "title"
+      "scope"
+      "detail"
+      "work";
+  }
+}
+
+/* Taste Skill primary action button (.ts-button) */
+.ts-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 1.15rem;
+  border-radius: 0.55rem;
+  border: 1.5px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 160ms ease, transform 90ms ease, opacity 160ms ease;
+}
+
+.ts-button:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.ts-button:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.ts-button:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ts-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ts-button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--edge-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ts-button-secondary:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
