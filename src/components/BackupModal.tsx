@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Check, Copy, Download, RotateCcw, Trash2, Upload, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { BarChart3, Check, Copy, Download, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import { OCCASIONS } from "../data/occasions";
 import { exportAsMarkdown, type PersistedState } from "../lib/storage";
 import type { Perfume, WearLogEntry } from "../types";
@@ -28,6 +28,52 @@ export function BackupModal({
 
   const occasionLabel = (id: WearLogEntry["occasion"]) =>
     OCCASIONS.find((o) => o.id === id)?.shortLabel ?? id;
+
+  const analytics = useMemo(() => {
+    const counts = new Map<string, number>();
+    let totalMlLogged = 0;
+    for (const log of state.wearLogs) {
+      totalMlLogged += log.mlUsed;
+      for (const pid of log.perfumeIds) {
+        counts.set(pid, (counts.get(pid) ?? 0) + 1);
+      }
+    }
+    const topWorn = Array.from(counts.entries())
+      .map(([id, count]) => ({ perfume: findPerfume(id), id, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 3);
+
+    const owned = state.perfumes.filter((p) => p.category !== "planned");
+    const wornIds = new Set(counts.keys());
+    const unwornCount = owned.filter((p) => !wornIds.has(p.id)).length;
+
+    const warmSeasonCount = state.perfumes.filter(
+      (p) => p.seasons.includes("summer") || p.seasons.includes("spring")
+    ).length;
+    const coolSeasonCount = state.perfumes.filter(
+      (p) => p.seasons.includes("winter") || p.seasons.includes("autumn")
+    ).length;
+
+    // Historical bottle dents (bottleMl - remainingMl) to show real usage even before first app log
+    const biggestDents = owned
+      .map((p) => ({
+        perfume: p,
+        usedMl: Math.round((p.bottleMl - p.remainingMl) * 10) / 10,
+      }))
+      .filter((x) => x.usedMl > 0)
+      .sort((a, b) => b.usedMl - a.usedMl)
+      .slice(0, 3);
+
+    return {
+      totalMlLogged: Math.round(totalMlLogged * 10) / 10,
+      topWorn,
+      unwornCount,
+      ownedCount: owned.length,
+      warmSeasonCount,
+      coolSeasonCount,
+      biggestDents,
+    };
+  }, [state.perfumes, state.wearLogs]);
 
   function handleDownloadJson() {
     const blob = new Blob([JSON.stringify(state, null, 2)], {
@@ -68,6 +114,10 @@ export function BackupModal({
           perfumes: parsed.perfumes,
           customRecipes: Array.isArray(parsed.customRecipes) ? parsed.customRecipes : [],
           wearLogs: Array.isArray(parsed.wearLogs) ? parsed.wearLogs : [],
+          japanChecklist:
+            parsed.japanChecklist && typeof parsed.japanChecklist === "object"
+              ? parsed.japanChecklist
+              : {},
           includePlanned:
             typeof parsed.includePlanned === "boolean" ? parsed.includePlanned : true,
           theme: parsed.theme === "dark" ? "dark" : "light",
@@ -92,10 +142,10 @@ export function BackupModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-xl max-h-[85vh] overflow-y-auto rounded-2xl border border-[var(--edge-strong)] bg-[var(--surface)] p-5 flex flex-col gap-5 shadow-lg">
+      <div className="w-full max-w-xl max-h-[86vh] overflow-y-auto rounded-2xl border border-[var(--edge-strong)] bg-[var(--surface)] p-5 flex flex-col gap-5 shadow-lg">
         <div className="flex items-center justify-between gap-2">
           <h2 id="backup-modal-title" className="ts-title m-0 text-lg text-[var(--ink)]">
-            穿香紀錄與備份同步
+            穿香統計、紀錄與備份
           </h2>
           <button
             type="button"
@@ -107,10 +157,82 @@ export function BackupModal({
           </button>
         </div>
 
+        {/* Wear Analytics Summary */}
+        <div className="rounded-xl border border-[var(--edge)] bg-[var(--surface-subtle)] p-4 flex flex-col gap-3">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ink)]">
+            <BarChart3 className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+            香櫃實戰統計
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5 text-xs tabular-nums">
+            <div className="rounded-lg bg-[var(--surface)] p-2.5 border border-[var(--edge)]">
+              <div className="text-[var(--ink-soft)]">已記錄穿香</div>
+              <div className="mt-0.5 text-base font-semibold text-[var(--ink)]">
+                {state.wearLogs.length} 次
+              </div>
+              <div className="text-[11px] text-[var(--ink-soft)]">
+                消耗 {analytics.totalMlLogged} ml
+              </div>
+            </div>
+            <div className="rounded-lg bg-[var(--surface)] p-2.5 border border-[var(--edge)]">
+              <div className="text-[var(--ink-soft)]">春夏 vs 秋冬</div>
+              <div className="mt-0.5 text-base font-semibold text-[var(--ink)]">
+                {analytics.warmSeasonCount} / {analytics.coolSeasonCount} 支
+              </div>
+              <div className="text-[11px] text-[var(--ink-soft)]">
+                可跨季覆蓋
+              </div>
+            </div>
+            <div className="rounded-lg bg-[var(--surface)] p-2.5 border border-[var(--edge)]">
+              <div className="text-[var(--ink-soft)]">本 App 未記錄</div>
+              <div className="mt-0.5 text-base font-semibold text-[var(--ink)]">
+                {analytics.unwornCount} / {analytics.ownedCount} 支
+              </div>
+              <div className="text-[11px] text-[var(--ink-soft)]">
+                等輪替開齋
+              </div>
+            </div>
+          </div>
+
+          {analytics.topWorn.length > 0 ? (
+            <div className="text-xs">
+              <div className="text-[var(--ink-soft)] mb-1">近期最常噴 Top 3</div>
+              <div className="flex flex-wrap gap-2">
+                {analytics.topWorn.map((item) => (
+                  <span
+                    key={item.id}
+                    className="rounded-md border border-[var(--edge)] bg-[var(--surface)] px-2.5 py-1 text-[var(--ink)] tabular-nums"
+                  >
+                    {item.perfume ? item.perfume.name : item.id} · {item.count} 次
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : (
+            analytics.biggestDents.length > 0 && (
+              <div className="text-xs">
+                <div className="text-[var(--ink-soft)] mb-1">
+                  歷史實打實消耗最多（按現有餘量推算）
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {analytics.biggestDents.map((item) => (
+                    <span
+                      key={item.perfume.id}
+                      className="rounded-md border border-[var(--edge)] bg-[var(--surface)] px-2.5 py-1 text-[var(--ink)] tabular-nums"
+                    >
+                      {item.perfume.name} · 已用 {item.usedMl} ml
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )
+          )}
+        </div>
+
         {/* Data portability between iPhone & PC / Antigravity */}
         <div className="rounded-xl border border-[var(--edge)] bg-[var(--paper)] p-4 flex flex-col gap-3">
           <div className="text-xs text-[var(--ink-muted)] leading-relaxed">
-            所有餘量修改、自訂疊噴同穿香紀錄都自動儲存喺呢部裝置瀏覽器（localStorage）。換裝置或想貼返畀 Antigravity 更新 `perfume-wardrobe` skill，可以用下面掣一鍵匯出：
+            所有餘量修改、日本清單、自訂疊噴同穿香紀錄都自動儲存喺此裝置瀏覽器（支援離線打開）。換機或想貼返畀 Antigravity 同步 `perfume-wardrobe` skill，可一鍵匯出：
           </div>
           <div className="flex flex-wrap gap-2">
             <button
@@ -164,7 +286,7 @@ export function BackupModal({
               暫時未有穿香紀錄。去「今日揀香」或「疊噴實驗室」撳「記錄今日噴咗」就會自動記低兼扣餘量。
             </p>
           ) : (
-            <div className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-1">
+            <div className="flex flex-col gap-2 max-h-56 overflow-y-auto pr-1">
               {state.wearLogs.slice(0, 30).map((log) => (
                 <div
                   key={log.id}
@@ -237,7 +359,7 @@ export function BackupModal({
               </button>
             </div>
           )}
-          <span className="text-[var(--ink-soft)]">Scent Cabinet · PWA</span>
+          <span className="text-[var(--ink-soft)]">Scent Cabinet · 離線 PWA</span>
         </div>
       </div>
     </div>

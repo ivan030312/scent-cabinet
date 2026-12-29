@@ -127,9 +127,16 @@ export function CabinetDirectory({
   }, [perfumes]);
 
   const selectedPerfume = useMemo(
-    () => perfumes.find((p) => p.id === selectedId) ?? filtered[0] ?? null,
-    [perfumes, selectedId, filtered]
+    () => filtered.find((p) => p.id === selectedId) ?? filtered[0] ?? null,
+    [selectedId, filtered]
   );
+
+  const isLowStock = (p: Perfume) =>
+    p.category !== "planned" &&
+    ((p.category === "decant" && p.remainingMl <= 3) ||
+      p.remainingMl / Math.max(1, p.bottleMl) <= 0.2);
+
+  const estimateSprays = (ml: number) => Math.max(0, Math.round(ml * 10));
 
   const selectedWearCount = useMemo(() => {
     if (!selectedPerfume) return 0;
@@ -589,18 +596,27 @@ export function CabinetDirectory({
                         {p.remainingMl} ml
                       </div>
                       <div className="text-[11px] text-[var(--ink-soft)]">
-                        / {p.bottleMl}ml {p.concentration}
+                        約 {estimateSprays(p.remainingMl)} 噴 · {p.concentration}
                       </div>
                     </div>
                   </div>
                   <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
                     <div
-                      className="h-full rounded-full bg-[var(--accent)] transition-all"
-                      style={{ width: `${pct}%`, opacity: p.category === "planned" ? 0.45 : 0.85 }}
+                      className="h-full rounded-full transition-all"
+                      style={{
+                        width: `${pct}%`,
+                        backgroundColor: isLowStock(p)
+                          ? "var(--warn-ink)"
+                          : "var(--accent)",
+                        opacity: p.category === "planned" ? 0.45 : 0.85,
+                      }}
                     />
                   </div>
                   <div className="mt-2 flex items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
-                    <span className="truncate">{p.scentoFamily}</span>
+                    <span className="truncate">
+                      {isLowStock(p) ? "餘量偏低 · " : ""}
+                      {p.scentoFamily}
+                    </span>
                     <span className="shrink-0 tabular-nums">
                       {p.longevity}
                       {p.scentoVerified ? " · Scento" : ""}
@@ -706,7 +722,8 @@ export function CabinetDirectory({
                     <div className="text-xl font-semibold text-[var(--ink)] tabular-nums">
                       {selectedPerfume.remainingMl} ml{" "}
                       <span className="text-sm font-normal text-[var(--ink-muted)]">
-                        / {selectedPerfume.bottleMl} ml（
+                        / {selectedPerfume.bottleMl} ml（約{" "}
+                        {estimateSprays(selectedPerfume.remainingMl)} 噴 ·{" "}
                         {Math.round(
                           (selectedPerfume.remainingMl /
                             Math.max(1, selectedPerfume.bottleMl)) *
@@ -715,6 +732,11 @@ export function CabinetDirectory({
                         %）
                       </span>
                     </div>
+                    {isLowStock(selectedPerfume) && (
+                      <p className="mt-1 mb-0 text-xs font-medium text-[var(--warn-ink)]">
+                        餘量偏低（約 {estimateSprays(selectedPerfume.remainingMl)} 噴）— 建議留待 Grad Din／重要約會先噴，或考慮補買分裝／升級正裝。
+                      </p>
+                    )}
                   </div>
                   <span className="text-xs text-[var(--ink-soft)] tabular-nums">
                     已記錄穿香 {selectedWearCount} 次

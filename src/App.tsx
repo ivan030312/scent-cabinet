@@ -248,6 +248,16 @@ export function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function handleToggleJapanCheck(itemId: string) {
+    setState((prev) => ({
+      ...prev,
+      japanChecklist: {
+        ...prev.japanChecklist,
+        [itemId]: !prev.japanChecklist[itemId],
+      },
+    }));
+  }
+
   const cabinetCountLabel = `${state.perfumes.length} 支香櫃`;
 
   return (
@@ -375,6 +385,8 @@ export function App() {
           <OverlapScanner
             perfumes={state.perfumes}
             includePlanned={state.includePlanned}
+            japanChecklist={state.japanChecklist}
+            onToggleJapanCheck={handleToggleJapanCheck}
             onAddToCabinet={handleAddPerfume}
             onInspectPerfume={handleInspectPerfume}
           />

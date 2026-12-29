@@ -9,6 +9,7 @@ export interface PersistedState {
   perfumes: Perfume[];
   customRecipes: LayeringRecipe[];
   wearLogs: WearLogEntry[];
+  japanChecklist: Record<string, boolean>;
   includePlanned: boolean;
   theme: "light" | "dark";
 }
@@ -22,6 +23,7 @@ export function getDefaultState(): PersistedState {
     perfumes: INITIAL_PERFUMES,
     customRecipes: [],
     wearLogs: [],
+    japanChecklist: {},
     includePlanned: true,
     theme: prefersDark ? "dark" : "light",
   };
@@ -42,6 +44,10 @@ export function loadState(): PersistedState {
       perfumes: parsed.perfumes,
       customRecipes: Array.isArray(parsed.customRecipes) ? parsed.customRecipes : [],
       wearLogs: Array.isArray(parsed.wearLogs) ? parsed.wearLogs : [],
+      japanChecklist:
+        parsed.japanChecklist && typeof parsed.japanChecklist === "object"
+          ? parsed.japanChecklist
+          : {},
       includePlanned:
         typeof parsed.includePlanned === "boolean" ? parsed.includePlanned : true,
       theme: parsed.theme === "dark" || parsed.theme === "light" ? parsed.theme : fallback.theme,

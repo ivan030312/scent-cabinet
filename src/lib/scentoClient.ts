@@ -23,6 +23,7 @@ export interface ScentoPortrait {
   lede: string;
   character?: string;
   characterWords?: string[];
+  isLinear: boolean;
   pyramid: {
     top: string[];
     heart: string[];
@@ -32,6 +33,12 @@ export interface ScentoPortrait {
   seasons?: string[];
   hours?: string[];
   scentoUrl?: string;
+  cite: string;
+}
+
+export interface ScentoContrast {
+  lede: string;
+  axes: Array<{ axis: string; values: string[] }>;
   cite: string;
 }
 
@@ -79,16 +86,20 @@ export async function searchScentoPerfumes(
       data?.detail?.matches ?? [];
     const matches: ScentoSearchMatch[] = rawMatches.map((m) => {
       const page = typeof m.page === "string" ? m.page : undefined;
+      const name = String(m.name ?? "");
+      const house = typeof m.house === "string" ? m.house : undefined;
+      // Prefer explicit slug from /perfumes/<slug>; otherwise combine name + house to avoid collisions
+      const slugFromPage = extractSlugFromPage(page);
       const id =
         (typeof m.id === "string" && m.id) ||
         (typeof m.slug === "string" && m.slug) ||
-        extractSlugFromPage(page) ||
-        String(m.name ?? "");
+        slugFromPage ||
+        (house ? `${name} ${house}` : name);
       return {
         id,
         kind: String(m.kind ?? "perfume"),
-        name: String(m.name ?? ""),
-        house: typeof m.house === "string" ? m.house : undefined,
+        name,
+        house,
         family: typeof m.family === "string" ? m.family : undefined,
         page,
       };
@@ -116,7 +127,14 @@ export async function fetchScentoPortrait(slugOrName: string): Promise<ScentoPor
     }
     const data = await res.json();
     const d = data?.detail ?? {};
-    const pyramid = d.pyramid
+    const hasPyramid =
+      d.pyramid &&
+      ((Array.isArray(d.pyramid.top) && d.pyramid.top.length > 0) ||
+        (Array.isArray(d.pyramid.heart) && d.pyramid.heart.length > 0) ||
+        (Array.isArray(d.pyramid.base) && d.pyramid.base.length > 0));
+
+    const flatList: string[] = Array.isArray(d.notes) ? d.notes.filter(Boolean) : [];
+    const pyramid = hasPyramid
       ? {
           top: Array.isArray(d.pyramid.top) ? d.pyramid.top : [],
           heart: Array.isArray(d.pyramid.heart) ? d.pyramid.heart : [],
@@ -124,11 +142,11 @@ export async function fetchScentoPortrait(slugOrName: string): Promise<ScentoPor
         }
       : {
           top: [],
-          heart: Array.isArray(d.notes) ? d.notes : [],
+          heart: flatList,
           base: [],
         };
     const flatNotes = Array.from(
-      new Set([...pyramid.top, ...pyramid.heart, ...pyramid.base].filter(Boolean))
+      new Set([...pyramid.top, ...pyramid.heart, ...pyramid.base, ...flatList].filter(Boolean))
     );
     return {
       slug: slugOrName,
@@ -144,6 +162,7 @@ export async function fetchScentoPortrait(slugOrName: string): Promise<ScentoPor
       characterWords: Array.isArray(d.character_words)
         ? d.character_words
         : undefined,
+      isLinear: !hasPyramid && flatNotes.length > 0,
       pyramid,
       flatNotes,
       seasons: Array.isArray(d.wears?.seasons) ? d.wears.seasons : undefined,
@@ -154,6 +173,35 @@ export async function fetchScentoPortrait(slugOrName: string): Promise<ScentoPor
           : undefined,
       cite: String(data?.cite ?? "Scento Perfume API, scento.com"),
     };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export async function fetchScentoContrast(
+  perfumeA: string,
+  perfumeB: string
+): Promise<ScentoContrast | null> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 12000);
+  try {
+    const url = new URL(`${SCENTO_BASE}/contrast`);
+    url.searchParams.set("perfumes", `${perfumeA},${perfumeB}`);
+    const res = await fetch(url.toString(), { signal: controller.signal });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const axes: Array<{ axis: string; values: string[] }> = Array.isArray(
+      data?.detail?.axes
+    )
+      ? data.detail.axes
+      : [];
+    return {
+      lede: String(data?.lede ?? ""),
+      axes,
+      cite: String(data?.cite ?? "Scento Perfume API, scento.com"),
+    };
+  } catch {
+    return null;
   } finally {
     window.clearTimeout(timer);
   }
@@ -243,7 +291,6 @@ export function analyzeCandidateOverlap(
   const topMatches = overlaps.slice(0, 3);
   const maxSimilarityPct = topMatches[0]?.similarityPct ?? 0;
 
-  // Check genuine wardrobe gaps
   const fillsGaps: { id: string; title: string; reason: string }[] = [];
   const hasSweetKeywords = rawLowerNotes.some((n) =>
     ["vanilla", "tonka", "caramel", "sugar", "praline", "honey", "benzoin"].some((k) =>
@@ -282,7 +329,6 @@ export function analyzeCandidateOverlap(
     }
   }
 
-  // Check saturated zones
   let hitsSaturatedZone: string | null = null;
   for (const zone of SATURATED_ZONES) {
     const matchedKw = zone.keywords.filter((kw) =>
@@ -297,7 +343,6 @@ export function analyzeCandidateOverlap(
     }
   }
 
-  // Compute verdict
   let verdict: CandidateAudit["verdict"] = "moderate_overlap";
   let verdictLabel = "中度重疊 · 建議先試分裝";
   let verdictSummary =
