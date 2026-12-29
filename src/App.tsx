@@ -66,6 +66,7 @@ export function App() {
   const [palette, setPalette] = useState<OutfitPalette>("athletic_clean");
   const [showBackup, setShowBackup] = useState(false);
   const [lastUndo, setLastUndo] = useState<UndoRecord | null>(null);
+  const [sprayBurstKey, setSprayBurstKey] = useState(0);
 
   // Live Hong Kong Observatory weather state (with sensible Dec winter default until fetched)
   const [weather, setWeather] = useState<WeatherState>({
@@ -171,6 +172,7 @@ export function App() {
       ),
       wearLogs: [entry, ...prev.wearLogs],
     }));
+    setSprayBurstKey((k) => k + 1);
 
     setLastUndo({
       logId,
@@ -206,6 +208,7 @@ export function App() {
       }),
       wearLogs: [entry, ...prev.wearLogs],
     }));
+    setSprayBurstKey((k) => k + 1);
 
     setLastUndo({
       logId,
@@ -272,18 +275,28 @@ export function App() {
     state.perfumes.length > 0 ? `${state.perfumes.length} 支香櫃` : "我的香櫃";
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--paper)] text-[var(--ink)] pb-20 md:pb-10">
-      {/* Top workspace header (Brand outside menu, native spacing 500 weight) */}
-      <header className="sticky top-0 z-30 border-b border-[var(--edge)] bg-[var(--paper)]/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-[70rem] items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <span className="ts-title text-base text-[var(--ink)]">香櫃</span>
-            <span className="hidden sm:inline text-xs text-[var(--ink-soft)]">
-              {isPublic ? "Scent Cabinet · 通用版" : "Scent Cabinet · HK"}
+    <div className="min-h-screen flex flex-col bg-[var(--paper)] text-[var(--ink)] pb-24 md:pb-12">
+      {/* Atelier Floating Glass Header */}
+      <header className="sticky top-0 z-30 border-b border-[var(--edge)] atelier-glass-bar">
+        <div className="mx-auto flex max-w-[74rem] items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <button
+            type="button"
+            onClick={() => setActiveTab("today")}
+            className="flex items-baseline gap-2.5 text-left cursor-pointer group"
+          >
+            <span className="atelier-display text-[1.35rem] leading-none text-[var(--ink)]">
+              香櫃
             </span>
-          </div>
+            <span className="hidden sm:inline-block h-3 w-px bg-[var(--edge-strong)] self-center" aria-hidden="true" />
+            <span className="hidden sm:inline text-[11px] tracking-[0.14em] uppercase text-[var(--ink-soft)] group-hover:text-[var(--ink)] transition-colors">
+              {isPublic ? "Scent Atelier · Public" : "Scent Atelier · HK"}
+            </span>
+          </button>
 
-          <nav aria-label="主要功能" className="hidden md:flex items-center gap-1">
+          <nav
+            aria-label="主要功能"
+            className="hidden md:flex items-center gap-1 rounded-full border border-[var(--edge)] bg-[var(--surface-subtle)]/80 p-1"
+          >
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -293,13 +306,13 @@ export function App() {
                   type="button"
                   onClick={() => setActiveTab(item.id)}
                   aria-current={active ? "page" : undefined}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[15px] font-medium transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[14px] font-medium transition-all cursor-pointer ${
                     active
-                      ? "bg-[var(--accent-soft)] text-[var(--accent)]"
-                      : "text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+                      ? "bg-[var(--surface)] text-[var(--accent)] shadow-[0_1px_4px_rgba(20,16,10,0.1)]"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
                   }`}
                 >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{item.id === "cabinet" ? cabinetCountLabel : item.label}</span>
                 </button>
               );
@@ -310,9 +323,9 @@ export function App() {
             <button
               type="button"
               onClick={() => setShowBackup(true)}
-              className="ts-button-secondary !min-h-9 !px-2.5 !text-xs"
+              className="ts-button-secondary !min-h-9 !rounded-full !px-3 !text-xs"
             >
-              <Database className="h-3.5 w-3.5" aria-hidden="true" />
+              <Database className="h-3.5 w-3.5 text-[var(--brass)]" aria-hidden="true" />
               <span>紀錄與備份</span>
               {state.wearLogs.length > 0 && (
                 <span className="tabular-nums text-[var(--accent)] font-semibold">
@@ -328,13 +341,14 @@ export function App() {
                   theme: prev.theme === "light" ? "dark" : "light",
                 }))
               }
-              aria-label={state.theme === "light" ? "切換深色模式" : "切換淺色模式"}
-              className="ts-button-secondary !min-h-9 !w-9 !p-0"
+              aria-label={state.theme === "light" ? "切換深色沙龍模式" : "切換日光石室模式"}
+              title={state.theme === "light" ? "切換夜幕沙龍（深色）" : "切換日光石室（淺色）"}
+              className="ts-button-secondary !min-h-9 !w-9 !rounded-full !p-0"
             >
               {state.theme === "light" ? (
-                <Moon className="h-4 w-4" aria-hidden="true" />
+                <Moon className="h-4 w-4 text-[var(--ink-muted)]" aria-hidden="true" />
               ) : (
-                <Sun className="h-4 w-4" aria-hidden="true" />
+                <Sun className="h-4 w-4 text-[var(--brass)]" aria-hidden="true" />
               )}
             </button>
           </div>
@@ -342,10 +356,12 @@ export function App() {
       </header>
 
       {/* Main workspace content */}
-      <main className="mx-auto w-full max-w-[70rem] flex-1 px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-[74rem] flex-1 px-4 py-5 sm:px-6 sm:py-7">
         {activeTab === "today" && (
           <TodayPicker
             isPublic={isPublic}
+            theme={state.theme}
+            sprayBurstKey={sprayBurstKey}
             perfumes={state.perfumes}
             recipes={allRecipes}
             weather={weather}
@@ -375,6 +391,7 @@ export function App() {
         {activeTab === "cabinet" && (
           <CabinetDirectory
             isPublic={isPublic}
+            theme={state.theme}
             perfumes={state.perfumes}
             selectedId={selectedPerfumeId}
             onSelectId={setSelectedPerfumeId}
@@ -390,6 +407,7 @@ export function App() {
         {activeTab === "layering" && (
           <LayeringLab
             isPublic={isPublic}
+            theme={state.theme}
             perfumes={state.perfumes}
             recipes={allRecipes}
             highlightedRecipeId={highlightedRecipeId}
@@ -404,6 +422,7 @@ export function App() {
         {activeTab === "scanner" && (
           <OverlapScanner
             isPublic={isPublic}
+            theme={state.theme}
             perfumes={state.perfumes}
             includePlanned={state.includePlanned}
             japanChecklist={state.japanChecklist}
@@ -414,13 +433,13 @@ export function App() {
         )}
       </main>
 
-      {/* Mobile bottom tab bar (thumb-friendly on iPhone PWA) */}
+      {/* Mobile Floating Frosted Dock (thumb-friendly on iPhone PWA) */}
       <nav
         aria-label="手機版導覽"
-        className="fixed bottom-0 inset-x-0 z-30 border-t border-[var(--edge)] bg-[var(--surface)]/95 backdrop-blur-xs md:hidden"
+        className="fixed bottom-0 inset-x-0 z-30 border-t border-[var(--edge)] atelier-glass-bar md:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-4 px-1.5 py-1.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -434,11 +453,13 @@ export function App() {
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
                 aria-current={active ? "page" : undefined}
-                className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium cursor-pointer ${
-                  active ? "text-[var(--accent)]" : "text-[var(--ink-muted)]"
+                className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                  active
+                    ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                    : "text-[var(--ink-muted)]"
                 }`}
               >
-                <Icon className="h-5 w-5" aria-hidden="true" />
+                <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                 <span>{item.id === "cabinet" ? cabinetCountLabel : item.label}</span>
               </button>
             );

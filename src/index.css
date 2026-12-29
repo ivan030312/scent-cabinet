@@ -1,48 +1,64 @@
 @import "tailwindcss";
 
 :root {
-  --paper: #faf8f5;
-  --surface: #ffffff;
-  --surface-subtle: #f3efe8;
-  --edge: #e5dfd5;
-  --edge-strong: #d3cabd;
-  --ink: #191816;
-  --ink-muted: #49453e;
-  --ink-soft: #5c574f;
-  --accent: #1f5e55;
-  --accent-hover: #174942;
-  --accent-soft: #e6f0ee;
-  --accent-ink: #ffffff;
-  --warn-bg: #fdf5e7;
-  --warn-edge: #e7c994;
-  --warn-ink: #7d480c;
-  --danger-bg: #fbeeee;
-  --danger-ink: #8f2d2d;
-  --ok-bg: #e8f3ec;
-  --ok-ink: #1b5c3a;
+  /* Daylight Travertine — Aesop × Kinfolk sun-washed limestone atelier */
+  --paper: #f6f2eb;
+  --paper-deep: #ede6da;
+  --surface: #fcfbf8;
+  --surface-glass: rgba(252, 251, 248, 0.82);
+  --surface-subtle: #f1ebe0;
+  --edge: rgba(45, 38, 28, 0.11);
+  --edge-strong: rgba(45, 38, 28, 0.21);
+  --ink: #171513;
+  --ink-muted: #464038;
+  --ink-soft: #5c554b;
+  --accent: #1c534a;
+  --accent-hover: #143f38;
+  --accent-soft: #e3efec;
+  --accent-ink: #faf8f4;
+  --brass: #785323;
+  --brass-soft: rgba(166, 124, 70, 0.12);
+  --shelf-ledge: linear-gradient(180deg, #e5dccd 0%, #d4c8b4 100%);
+  --card-shadow: 0 1px 2px rgba(28, 22, 14, 0.04), 0 10px 28px -14px rgba(28, 22, 14, 0.12);
+  --card-shadow-lg: 0 2px 6px rgba(28, 22, 14, 0.05), 0 22px 46px -18px rgba(28, 22, 14, 0.18);
+  --warn-bg: #fbf2e1;
+  --warn-edge: #dfc088;
+  --warn-ink: #754209;
+  --danger-bg: #faeaea;
+  --danger-ink: #8a2828;
+  --ok-bg: #e5f2ea;
+  --ok-ink: #175434;
   --space: clamp(0.875rem, 2.2vw, 2rem);
 }
 
 html[data-theme="dark"] {
-  --paper: #111110;
-  --surface: #1a1917;
-  --surface-subtle: #22201d;
-  --edge: #2e2b27;
-  --edge-strong: #413d37;
-  --ink: #f4f1ea;
-  --ink-muted: #c2bbb0;
-  --ink-soft: #aba49a;
-  --accent: #52b0a0;
-  --accent-hover: #67c2b3;
-  --accent-soft: #172e2a;
-  --accent-ink: #0c1715;
-  --warn-bg: #292013;
-  --warn-edge: #5d4420;
-  --warn-ink: #f0be73;
-  --danger-bg: #2c1818;
-  --danger-ink: #f09797;
-  --ok-bg: #15281e;
-  --ok-ink: #7fd4a4;
+  /* Obsidian Salon — Parisian evening smoked slate & burnished brass */
+  --paper: #0e0d0b;
+  --paper-deep: #151310;
+  --surface: #181613;
+  --surface-glass: rgba(20, 18, 15, 0.84);
+  --surface-subtle: #221f1b;
+  --edge: rgba(244, 234, 218, 0.1);
+  --edge-strong: rgba(244, 234, 218, 0.2);
+  --ink: #f5efe6;
+  --ink-muted: #c7bfb2;
+  --ink-soft: #aba296;
+  --accent: #5ec1af;
+  --accent-hover: #77d1c1;
+  --accent-soft: rgba(94, 193, 175, 0.14);
+  --accent-ink: #0a1714;
+  --brass: #d9b072;
+  --brass-soft: rgba(217, 176, 114, 0.14);
+  --shelf-ledge: linear-gradient(180deg, #2d2822 0%, #1d1a16 100%);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 14px 32px -14px rgba(0, 0, 0, 0.65);
+  --card-shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.45), 0 26px 56px -18px rgba(0, 0, 0, 0.8);
+  --warn-bg: #291f11;
+  --warn-edge: #654922;
+  --warn-ink: #f2c074;
+  --danger-bg: #2d1717;
+  --danger-ink: #f29999;
+  --ok-bg: #13281d;
+  --ok-ink: #82d9a8;
 }
 
 * {
@@ -56,39 +72,218 @@ body {
   background-color: var(--paper);
   color: var(--ink);
   font-family: "Public Sans", "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif;
-  line-height: 1.5;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-.ts-title {
-  font-family: "Public Sans", "Noto Sans TC", "PingFang HK", system-ui, sans-serif;
-  font-weight: 630;
-  letter-spacing: normal;
+/* Tactile warm paper backdrop (sits behind content, never obscures typography) */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(
+    circle at 12% 0%,
+    rgba(182, 146, 94, 0.08) 0%,
+    transparent 45%
+  );
+}
+
+html[data-theme="dark"] body::before {
+  background: radial-gradient(
+    circle at 12% 0%,
+    rgba(217, 176, 114, 0.07) 0%,
+    transparent 48%
+  );
+}
+
+/* Editorial Luxury Perfumery Display Typography */
+.ts-title,
+.atelier-display {
+  font-family: "Cormorant Garamond", "Noto Serif TC", "Public Sans", Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.atelier-serif {
+  font-family: "Cormorant Garamond", "Noto Serif TC", Georgia, serif;
+}
+
+.atelier-kicker {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brass);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
+/* Gallery Elevation Surfaces */
+.atelier-card {
+  background-color: var(--surface);
+  border: 1px solid var(--edge);
+  box-shadow: var(--card-shadow);
+  transition: border-color 180ms ease, box-shadow 220ms ease, transform 180ms ease;
+}
+
+.atelier-card-elevated {
+  background-color: var(--surface);
+  border: 1px solid var(--edge-strong);
+  box-shadow: var(--card-shadow-lg);
+}
+
+.atelier-inset {
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--edge);
+}
+
+.atelier-glass-bar {
+  background-color: var(--surface-glass);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+/* Fragrance Blotter (Mouillette) Note Chip */
+.atelier-note-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.62rem;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background-color: var(--surface);
+  color: var(--ink);
+  font-size: 0.74rem;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.atelier-note-chip:hover {
+  border-color: var(--edge-strong);
+}
+
+/* Editorial Banner Photo Switching by Theme */
+.atelier-banner-day {
+  opacity: 1;
+  transition: opacity 400ms ease;
+}
+
+.atelier-banner-night {
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+
+html[data-theme="dark"] .atelier-banner-day {
+  opacity: 0;
+}
+
+html[data-theme="dark"] .atelier-banner-night {
+  opacity: 1;
+}
+
+/* Illuminated Boutique Shelf Ledge */
+.atelier-shelf-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 1rem;
+  border: 1px solid var(--edge);
+  background-color: var(--surface);
+  padding: 0.9rem 0.65rem 0.85rem;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 220ms ease;
+  cursor: pointer;
+}
+
+.atelier-shelf-tile:hover {
+  transform: translateY(-3px);
+  border-color: var(--edge-strong);
+  box-shadow: var(--card-shadow-lg);
+}
+
+.atelier-shelf-tile[aria-current="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), var(--card-shadow-lg);
+}
+
+.atelier-shelf-plank {
+  height: 5px;
+  width: 82%;
+  border-radius: 999px;
+  background: var(--shelf-ledge);
+  box-shadow: 0 4px 10px -2px rgba(24, 18, 12, 0.22);
+}
+
+/* Spray Mist Burst Animation */
+@keyframes flacon-mist {
+  0% {
+    opacity: 0;
+    width: 14px;
+    height: 14px;
+    transform: translate(-50%, 6px) scale(0.4);
+  }
+  28% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    width: 84px;
+    height: 54px;
+    transform: translate(-50%, -26px) scale(1.25);
+  }
+}
+
+.flacon-mist-burst {
+  border-radius: 9999px;
+  filter: blur(5px);
+  animation: flacon-mist 820ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Gentle entrance for cards/panels */
+@keyframes atelier-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.atelier-enter {
+  animation: atelier-fade-up 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* Taste Skill spotlight layout (adapted cleanly for desktop + phone) */
 .ts-spotlight {
   box-sizing: border-box;
   display: grid;
-  gap: 1.25rem var(--space);
+  gap: 1.35rem var(--space);
   align-items: start;
-  grid-template-columns: minmax(0, 5fr) minmax(20rem, 4fr);
-  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 5fr) minmax(21rem, 4.4fr);
+  grid-template-rows: auto auto 1fr;
   grid-template-areas:
+    "hero hero"
     "title scope"
     "work detail";
+}
+
+.ts-spotlight > .hero {
+  grid-area: hero;
+  min-width: 0;
 }
 
 .ts-spotlight > .title {
   grid-area: title;
   margin: 0;
-  font-weight: 630;
-  line-height: 1.22;
-  font-size: clamp(1.3rem, 1rem + 0.7vw, 1.75rem);
+  line-height: 1.18;
 }
 
 .ts-spotlight > .scope {
@@ -106,11 +301,12 @@ body {
   min-width: 0;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 880px) {
   .ts-spotlight {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
     grid-template-areas:
+      "hero"
       "title"
       "scope"
       "detail"
@@ -118,33 +314,36 @@ body {
   }
 }
 
-/* Taste Skill primary action button (.ts-button) */
+/* Refined Architectural Primary Button (.ts-button) */
 .ts-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
   min-height: 2.75rem;
-  padding: 0.55rem 1.15rem;
-  border-radius: 0.55rem;
+  padding: 0.6rem 1.25rem;
+  border-radius: 0.7rem;
   border: 1.5px solid var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   font-weight: 600;
   line-height: 1.25;
+  letter-spacing: 0.01em;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 160ms ease, transform 90ms ease, opacity 160ms ease;
+  box-shadow: 0 2px 8px -2px rgba(24, 68, 60, 0.28);
+  transition: background-color 160ms ease, border-color 160ms ease, transform 100ms ease, box-shadow 180ms ease;
 }
 
 .ts-button:hover:not(:disabled) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
+  box-shadow: 0 6px 16px -4px rgba(24, 68, 60, 0.36);
 }
 
 .ts-button:active:not(:disabled) {
-  transform: scale(0.985);
+  transform: scale(0.982);
 }
 
 .ts-button:focus-visible,
@@ -158,7 +357,7 @@ a:focus-visible {
 }
 
 .ts-button:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
@@ -168,21 +367,45 @@ a:focus-visible {
   justify-content: center;
   gap: 0.45rem;
   min-height: 2.5rem;
-  padding: 0.45rem 0.9rem;
-  border-radius: 0.55rem;
+  padding: 0.48rem 0.95rem;
+  border-radius: 0.7rem;
   border: 1px solid var(--edge-strong);
   background: var(--surface);
   color: var(--ink);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 500;
   cursor: pointer;
   touch-action: manipulation;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 100ms ease;
 }
 
 .ts-button-secondary:hover:not(:disabled) {
   border-color: var(--accent);
   background: var(--surface-subtle);
+}
+
+.ts-button-secondary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* Custom Sleek Range Slider */
+input[type="range"] {
+  accent-color: var(--accent);
+}
+
+/* Subtle Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--edge-strong);
+  border-radius: 999px;
 }
 
 @media (prefers-reduced-motion: reduce) {

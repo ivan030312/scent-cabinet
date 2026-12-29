@@ -1,4 +1,4 @@
-const CACHE_NAME = "scent-cabinet-v4";
+const CACHE_NAME = "scent-cabinet-v5";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -7,6 +7,8 @@ const PRECACHE_URLS = [
   "./icon.svg",
   "./manifest.webmanifest",
   "./manifest-public.webmanifest",
+  "./art/atelier-day.jpg",
+  "./art/atelier-night.jpg",
 ];
 
 self.addEventListener("install", (event) => {
@@ -38,11 +40,14 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
-  // Let external APIs (Scento, HKO) go straight to network
+  // Let external APIs (Scento, HKO, Google Fonts) go straight to network
   if (url.origin !== self.location.origin) return;
 
-  // Cache-first for the static 24,256-perfume catalog (versioned by CACHE_NAME)
-  if (url.pathname.endsWith("/fragrantica-catalog.json")) {
+  // Cache-first for static heavy catalog & editorial studio photography (versioned by CACHE_NAME)
+  if (
+    url.pathname.endsWith("/fragrantica-catalog.json") ||
+    url.pathname.includes("/art/")
+  ) {
     event.respondWith(
       caches.match(req).then(
         (cached) =>

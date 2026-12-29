@@ -11,11 +11,14 @@ import {
   Scale,
   Search,
   ShieldAlert,
+  Sparkles,
+  Star,
 } from "lucide-react";
 import { HK_SHOP_BENCHMARKS } from "../data/perfumes";
 import {
   buildFragranticaSearchUrl,
   catalogEntryToPortrait,
+  inferFamilyFromAccords,
   loadFragranticaCatalog,
   searchFragranticaCatalog,
   type CatalogEntry,
@@ -30,10 +33,14 @@ import {
   type ScentoContrast,
   type ScentoSearchMatch,
 } from "../lib/scentoClient";
+import { getPerfumeFlatNotes, getScentPalette } from "../lib/scentVisuals";
 import type { Perfume } from "../types";
+import { OlfactoryPyramid } from "./OlfactoryPyramid";
+import { PerfumeFlacon } from "./PerfumeFlacon";
 
 interface OverlapScannerProps {
   isPublic?: boolean;
+  theme?: "light" | "dark";
   perfumes: Perfume[];
   includePlanned: boolean;
   japanChecklist: Record<string, boolean>;
@@ -142,44 +149,96 @@ const FX_DEFAULTS: Record<string, { label: string; rate: number; defaultRefund: 
   USD: { label: "USD 美元", rate: 7.8, defaultRefund: 0 },
 };
 
-function NotesBlock({ portrait }: { portrait: UnifiedPortrait }) {
-  if (portrait.isLinear) {
-    return (
-      <div className="rounded-lg border border-[var(--edge)] bg-[var(--paper)] p-3 text-xs">
-        <div className="text-[11px] text-[var(--ink-soft)] mb-1">
-          線性香調（未分前中後調）
-        </div>
-        <div className="text-[var(--ink)] leading-relaxed">
-          {portrait.flatNotes.join(" · ")}
-        </div>
-      </div>
-    );
+function getVerdictTokens(verdict: CandidateAudit["verdict"]) {
+  if (verdict === "gap_filler") {
+    return {
+      bg: "var(--ok-bg)",
+      ink: "var(--ok-ink)",
+      border: "color-mix(in srgb, var(--ok-ink) 22%, var(--edge))",
+    };
   }
+  if (verdict === "high_overlap") {
+    return {
+      bg: "var(--danger-bg)",
+      ink: "var(--danger-ink)",
+      border: "color-mix(in srgb, var(--danger-ink) 24%, var(--edge))",
+    };
+  }
+  return {
+    bg: "var(--warn-bg)",
+    ink: "var(--warn-ink)",
+    border: "var(--warn-edge)",
+  };
+}
+
+function getSimilarityBarColor(pct: number) {
+  if (pct >= 55) return "var(--danger-ink)";
+  if (pct >= 30) return "var(--warn-ink)";
+  return "var(--ok-ink)";
+}
+
+function OverlapRing({
+  pct,
+  verdict,
+}: {
+  pct: number;
+  verdict: CandidateAudit["verdict"];
+}) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  const r = 24;
+  const circumference = 2 * Math.PI * r;
+  const dashOffset = circumference * (1 - clamped / 100);
+  const tokens = getVerdictTokens(verdict);
+
   return (
-    <div className="grid grid-cols-3 gap-2 text-xs">
-      {(
-        [
-          ["前調 Top", portrait.pyramid.top],
-          ["中調 Heart", portrait.pyramid.heart],
-          ["基調 Base", portrait.pyramid.base],
-        ] as const
-      ).map(([label, arr]) => (
-        <div
-          key={label}
-          className="rounded-lg border border-[var(--edge)] bg-[var(--paper)] p-2.5"
-        >
-          <div className="text-[11px] text-[var(--ink-soft)] mb-1">{label}</div>
-          <div className="text-[var(--ink)] leading-snug">
-            {arr.length > 0 ? arr.join(", ") : "—"}
-          </div>
-        </div>
-      ))}
+    <div
+      className="relative shrink-0 h-[60px] w-[60px] select-none"
+      role="img"
+      aria-label={`最高重疊度 ${Math.round(clamped)}%`}
+    >
+      <svg viewBox="0 0 60 60" width={60} height={60} className="block -rotate-90">
+        <circle
+          cx="30"
+          cy="30"
+          r={r}
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.18"
+          strokeWidth="4.5"
+        />
+        <circle
+          cx="30"
+          cy="30"
+          r={r}
+          fill="none"
+          stroke={tokens.ink}
+          strokeWidth="4.5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          style={{
+            transition: "stroke-dashoffset 560ms cubic-bezier(0.22, 1, 0.36, 1)",
+          }}
+        />
+      </svg>
+      <div
+        className="absolute inset-0 flex flex-col items-center justify-center leading-none tabular-nums"
+        style={{ color: tokens.ink }}
+      >
+        <span className="text-[13px] font-semibold tracking-tight">
+          {Math.round(clamped)}%
+        </span>
+        <span className="mt-0.5 text-[9px] tracking-[0.06em] opacity-80">
+          重疊
+        </span>
+      </div>
     </div>
   );
 }
 
 export function OverlapScanner({
   isPublic = false,
+  theme = "light",
   perfumes,
   includePlanned,
   japanChecklist,
@@ -187,6 +246,7 @@ export function OverlapScanner({
   onAddToCabinet,
   onInspectPerfume,
 }: OverlapScannerProps) {
+  const isDark = theme === "dark";
   const [mode, setMode] = useState<"single" | "duel">("single");
   const [catalogReady, setCatalogReady] = useState(false);
 
@@ -286,6 +346,11 @@ export function OverlapScanner({
     );
   }, [portrait, perfumes, includePlanned, isPublic]);
 
+  const portraitPalette = useMemo(
+    () => getScentPalette(portrait.family, portrait.flatNotes, portrait.name),
+    [portrait.family, portrait.flatNotes, portrait.name]
+  );
+
   const calc = useMemo(() => {
     const price = Math.max(0, Number(foreignPrice) || 0);
     const rate = Math.max(0, Number(fxRate) || 0);
@@ -302,6 +367,7 @@ export function OverlapScanner({
   }, [foreignPrice, fxRate, bottleMl, taxRefundPct, cardNetPct, hkBenchmark]);
 
   const checkedCount = JAPAN_LV_ITEMS.filter((i) => japanChecklist[i.id]).length;
+  const verdictTokens = getVerdictTokens(audit.verdict);
 
   async function resolveBestPortrait(
     query: string
@@ -546,20 +612,35 @@ export function OverlapScanner({
   }, [duelResult]);
 
   return (
-    <section className="flex flex-col gap-6" aria-label="買前查重疊與格價">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="ts-title m-0 text-[clamp(1.3rem,1.05rem+0.7vw,1.7rem)] text-[var(--ink)]">
+    <section
+      className="flex flex-col gap-6 atelier-enter"
+      aria-label="買前查重疊與格價"
+    >
+      {/* Editorial Studio Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <div className="atelier-kicker mb-1">
+            Olfactory Studio · 買前審香室
+          </div>
+          <h1 className="atelier-display m-0 text-[clamp(1.5rem,1.2rem+0.9vw,2.05rem)] leading-[1.15] text-[var(--ink)]">
             買前查重疊 & 格價防雷
           </h1>
-          <p className="mt-1 mb-0 text-sm text-[var(--ink-muted)]">
-            整合 <strong className="font-semibold text-[var(--ink)]">Fragrantica 24,256 支香水庫</strong>（包齊 LV、BDK、Nishane、Chanel、Diptyque 等評分與三調，離線亦秒搜）＋ <strong className="font-semibold text-[var(--ink)]">Scento 實時線上 API</strong>，即掃有冇同你現有香櫃撞味。
+          <p className="mt-1.5 mb-0 max-w-2xl text-sm text-[var(--ink-muted)] leading-relaxed">
+            整合{" "}
+            <strong className="font-semibold text-[var(--ink)]">
+              Fragrantica 24,256 支香水庫
+            </strong>
+            （包齊 LV、BDK、Nishane、Chanel、Diptyque 等評分與三調，離線亦秒搜）＋{" "}
+            <strong className="font-semibold text-[var(--ink)]">
+              Scento 實時線上 API
+            </strong>
+            ，即掃有冇同你現有香櫃撞味。
           </p>
         </div>
 
-        {/* Mode switch */}
+        {/* Rounded pill mode switch */}
         <div
-          className="inline-flex rounded-xl border border-[var(--edge-strong)] bg-[var(--surface)] p-1"
+          className="inline-flex max-w-full flex-wrap rounded-full border border-[var(--edge-strong)] bg-[var(--surface-subtle)] p-1 shadow-xs"
           role="group"
           aria-label="掃描模式"
         >
@@ -567,9 +648,9 @@ export function OverlapScanner({
             type="button"
             onClick={() => setMode("single")}
             aria-pressed={mode === "single"}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium cursor-pointer transition-all ${
               mode === "single"
-                ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                ? "bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm"
                 : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
             }`}
           >
@@ -580,9 +661,9 @@ export function OverlapScanner({
             type="button"
             onClick={() => setMode("duel")}
             aria-pressed={mode === "duel"}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium cursor-pointer transition-all ${
               mode === "duel"
-                ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                ? "bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm"
                 : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
             }`}
           >
@@ -594,17 +675,17 @@ export function OverlapScanner({
 
       {/* MODE A: Single Candidate Overlap Check */}
       {mode === "single" && (
-        <div className="rounded-2xl border border-[var(--edge-strong)] bg-[var(--surface)] p-5 flex flex-col gap-4">
+        <div className="atelier-card-elevated rounded-[1.5rem] p-4 sm:p-6 flex flex-col gap-5">
           <form
             onSubmit={(e) => {
               e.preventDefault();
               runSearch(searchText, false);
             }}
-            className="flex flex-wrap gap-2"
+            className="flex flex-col sm:flex-row gap-2.5"
           >
-            <div className="relative flex-1 min-w-[15rem]">
+            <div className="relative flex-1 min-w-0">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-soft)]"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-soft)]"
                 aria-hidden="true"
               />
               <input
@@ -618,53 +699,82 @@ export function OverlapScanner({
                 }}
                 placeholder="輸入任何香水或縮寫（例：Imagination、LV、Gris Charnel、Ani X、MFK、BR540）"
                 aria-label="搜尋 24,256 支 Fragrantica 香水庫與 Scento"
-                className="w-full rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] py-2.5 pl-9 pr-3 text-sm text-[var(--ink)]"
+                className="w-full rounded-full border border-[var(--edge-strong)] bg-[var(--paper)] py-2.5 pl-10 pr-4 text-sm text-[var(--ink)] placeholder:text-[var(--ink-soft)] transition-colors focus:border-[var(--accent)]"
               />
 
               {/* Instant autocomplete dropdown */}
               {showSuggestions && liveSuggestions.length > 0 && (
-                <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-xl border border-[var(--edge-strong)] bg-[var(--surface)] shadow-lg">
-                  {liveSuggestions.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        setSearchText(`${item.brand} ${item.name}`);
-                        setPortrait(catalogEntryToPortrait(item));
-                        setFraMatches(liveSuggestions);
-                        setShowSuggestions(false);
-                        setApiError(null);
-                      }}
-                      className="flex w-full items-center justify-between gap-2 border-b border-[var(--edge)] px-3.5 py-2.5 text-left text-xs last:border-b-0 hover:bg-[var(--surface-subtle)] cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-semibold text-[var(--ink)] truncate">
-                          {item.brand} – {item.name}
+                <div
+                  className="absolute left-0 right-0 top-full z-20 mt-1.5 max-h-80 overflow-y-auto rounded-2xl border border-[var(--edge-strong)] bg-[var(--surface)]"
+                  style={{ boxShadow: "var(--card-shadow-lg)" }}
+                >
+                  {liveSuggestions.map((item) => {
+                    const flat = [...item.top, ...item.middle, ...item.base];
+                    const itemPalette = getScentPalette(
+                      inferFamilyFromAccords(item.accords, flat),
+                      flat,
+                      item.name
+                    );
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setSearchText(`${item.brand} ${item.name}`);
+                          setPortrait(catalogEntryToPortrait(item));
+                          setFraMatches(liveSuggestions);
+                          setShowSuggestions(false);
+                          setApiError(null);
+                        }}
+                        className="flex w-full items-center justify-between gap-3 border-b border-[var(--edge)] px-4 py-2.5 text-left text-xs last:border-b-0 hover:bg-[var(--surface-subtle)] cursor-pointer transition-colors"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/10"
+                            style={{ backgroundColor: itemPalette.dotColor }}
+                            aria-hidden="true"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[var(--ink)] truncate">
+                              {item.brand} – {item.name}
+                            </div>
+                            <div className="text-[11px] text-[var(--ink-soft)] truncate">
+                              {item.accords.slice(0, 4).join(" · ") ||
+                                item.top.slice(0, 3).join(", ")}
+                            </div>
+                          </div>
                         </div>
-                        <div className="text-[11px] text-[var(--ink-soft)] truncate">
-                          {item.accords.slice(0, 4).join(" · ") || item.top.slice(0, 3).join(", ")}
-                        </div>
-                      </div>
-                      {item.rating > 0 && (
-                        <span className="shrink-0 tabular-nums text-[var(--accent)] font-semibold">
-                          {item.rating.toFixed(2)}★
-                        </span>
-                      )}
-                    </button>
-                  ))}
+                        {item.rating > 0 && (
+                          <span
+                            className="shrink-0 inline-flex items-center gap-0.5 tabular-nums font-semibold"
+                            style={{ color: "var(--brass)" }}
+                          >
+                            {item.rating.toFixed(2)}★
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
-            <button type="submit" disabled={searching} className="ts-button">
+            <button
+              type="submit"
+              disabled={searching}
+              className="ts-button !rounded-full shrink-0"
+            >
               {searching ? "搜尋中…" : "搜 Fragrantica + Scento"}
             </button>
           </form>
 
           {/* 1-tap popular candidate chips */}
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="text-[var(--ink-soft)] mr-1">
-              熱門一鍵查{catalogReady ? "（24,256 支就緒）" : ""}：
+            <span
+              className="text-[var(--ink-soft)] mr-1"
+              title={catalogReady ? "24,256 支 Fragrantica 香水庫已載入" : "正在載入香水庫"}
+            >
+              熱門一鍵查（24,256 支）：
             </span>
             {QUICK_CANDIDATES.map((c) => (
               <button
@@ -672,7 +782,7 @@ export function OverlapScanner({
                 type="button"
                 data-quick-query={c.query}
                 onClick={() => runSearch(c.query, true)}
-                className="rounded-md border border-[var(--edge)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[var(--ink-muted)] hover:border-[var(--accent)] hover:text-[var(--ink)] cursor-pointer"
+                className="rounded-full border border-[var(--edge)] bg-[var(--surface-subtle)] px-3 py-1 text-[var(--ink-muted)] hover:border-[var(--accent)] hover:text-[var(--ink)] cursor-pointer transition-colors"
               >
                 {c.label}
               </button>
@@ -680,7 +790,8 @@ export function OverlapScanner({
             <button
               type="button"
               onClick={() => setShowManual((v) => !v)}
-              className="ml-auto text-[var(--accent)] underline cursor-pointer"
+              className="ml-auto font-medium hover:underline cursor-pointer"
+              style={{ color: "var(--brass)" }}
             >
               {showManual ? "收起手動輸入" : "搵唔到？手動輸香調"}
             </button>
@@ -689,7 +800,7 @@ export function OverlapScanner({
           {apiError && (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
               style={{
                 backgroundColor: "var(--warn-bg)",
                 borderColor: "var(--warn-edge)",
@@ -713,9 +824,15 @@ export function OverlapScanner({
 
           {/* Match selector strip (Fragrantica + Scento live results) */}
           {(fraMatches.length > 0 || scentoMatches.length > 0) && (
-            <div className="flex flex-wrap gap-2 border-t border-[var(--edge)] pt-3">
+            <div className="flex flex-wrap gap-2 border-t border-[var(--edge)] pt-3.5">
               {fraMatches.slice(0, 6).map((item) => {
                 const active = portrait.slug === item.id;
+                const flat = [...item.top, ...item.middle, ...item.base];
+                const p = getScentPalette(
+                  inferFamilyFromAccords(item.accords, flat),
+                  flat,
+                  item.name
+                );
                 return (
                   <button
                     key={`fra-${item.id}`}
@@ -724,16 +841,28 @@ export function OverlapScanner({
                       setPortrait(catalogEntryToPortrait(item));
                       setAddedNotice(null);
                     }}
-                    className={`rounded-lg border px-3 py-1.5 text-left text-xs cursor-pointer transition-colors ${
+                    className={`rounded-xl border px-3 py-1.5 text-left text-xs cursor-pointer transition-all ${
                       active
-                        ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] font-semibold"
-                        : "border-[var(--edge)] bg-[var(--paper)] text-[var(--ink-muted)] hover:border-[var(--accent)] hover:text-[var(--ink)]"
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] font-semibold shadow-xs"
+                        : "border-[var(--edge)] bg-[var(--paper)] text-[var(--ink-muted)] hover:border-[var(--edge-strong)] hover:text-[var(--ink)]"
                     }`}
                   >
-                    <div className="font-medium text-[var(--ink)]">{item.name}</div>
-                    <div className="text-[11px] text-[var(--ink-soft)] tabular-nums">
+                    <div className="flex items-center gap-1.5 font-medium text-[var(--ink)]">
+                      <span
+                        className="h-2 w-2 rounded-full shrink-0"
+                        style={{ backgroundColor: p.dotColor }}
+                        aria-hidden="true"
+                      />
+                      <span>{item.name}</span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[var(--ink-soft)] tabular-nums">
                       {item.brand}
-                      {item.rating > 0 ? ` · ${item.rating.toFixed(2)}★` : ""}
+                      {item.rating > 0 ? (
+                        <span style={{ color: "var(--brass)" }}>
+                          {" "}
+                          · {item.rating.toFixed(2)}★
+                        </span>
+                      ) : null}
                     </div>
                   </button>
                 );
@@ -752,14 +881,14 @@ export function OverlapScanner({
                     key={`scento-${m.id}`}
                     type="button"
                     onClick={() => loadScentoPortrait(m.id)}
-                    className={`rounded-lg border px-3 py-1.5 text-left text-xs cursor-pointer transition-colors ${
+                    className={`rounded-xl border px-3 py-1.5 text-left text-xs cursor-pointer transition-all ${
                       portrait.slug === m.id
-                        ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] font-semibold"
-                        : "border-[var(--edge)] bg-[var(--paper)] text-[var(--ink-muted)] hover:border-[var(--accent)] hover:text-[var(--ink)]"
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] font-semibold shadow-xs"
+                        : "border-[var(--edge)] bg-[var(--paper)] text-[var(--ink-muted)] hover:border-[var(--edge-strong)] hover:text-[var(--ink)]"
                     }`}
                   >
                     <div className="font-medium text-[var(--ink)]">{m.name}</div>
-                    <div className="text-[11px] text-[var(--ink-soft)]">
+                    <div className="mt-0.5 text-[11px] text-[var(--ink-soft)]">
                       {m.house ?? ""} · Scento 實時
                     </div>
                   </button>
@@ -770,26 +899,26 @@ export function OverlapScanner({
           {showManual && (
             <form
               onSubmit={handleManualAnalyze}
-              className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 border-t border-[var(--edge)] pt-3 text-sm"
+              className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 border-t border-[var(--edge)] pt-3.5 text-sm"
             >
               <input
                 type="text"
                 value={manualName}
                 onChange={(e) => setManualName(e.target.value)}
                 placeholder="香水名（如 2026 新款）"
-                className="sm:col-span-3 rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)]"
+                className="sm:col-span-3 rounded-xl border border-[var(--edge-strong)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)]"
               />
               <input
                 type="text"
                 value={manualNotes}
                 onChange={(e) => setManualNotes(e.target.value)}
                 placeholder="英文香調（逗號隔開：Fig, Black Tea, Cardamom, Sandalwood）"
-                className="sm:col-span-5 rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)]"
+                className="sm:col-span-5 rounded-xl border border-[var(--edge-strong)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)]"
               />
               <select
                 value={manualFamily}
                 onChange={(e) => setManualFamily(e.target.value)}
-                className="sm:col-span-2 rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 text-[var(--ink)]"
+                className="sm:col-span-2 rounded-xl border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 text-[var(--ink)]"
               >
                 <option value="Wood & Root">Wood & Root</option>
                 <option value="Amber & Resin">Amber & Resin</option>
@@ -799,74 +928,165 @@ export function OverlapScanner({
                 <option value="Skin Musk">Skin Musk</option>
                 <option value="Oud Court">Oud Court</option>
               </select>
-              <button type="submit" className="sm:col-span-2 ts-button !min-h-10 !text-xs">
+              <button
+                type="submit"
+                className="sm:col-span-2 ts-button !min-h-10 !rounded-xl !text-xs"
+              >
                 即掃重疊
               </button>
             </form>
           )}
 
-          {/* Answer directly under its source */}
+          {/* Single Candidate Result Portrait */}
           <div
-            className={`border-t border-[var(--edge)] pt-4 transition-opacity ${
+            className={`border-t border-[var(--edge)] pt-5 transition-opacity ${
               loadingPortrait ? "opacity-60" : "opacity-100"
             }`}
           >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <div className="lg:col-span-6 flex flex-col gap-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="text-xs text-[var(--ink-soft)] tabular-nums">
-                      {portrait.house}
-                      {portrait.year ? ` · ${portrait.year}` : ""}
-                      {portrait.fragranticaRating
-                        ? ` · Fragrantica ${portrait.fragranticaRating.toFixed(2)}★`
-                        : ""}
-                      {portrait.fragranticaVotes
-                        ? ` (${portrait.fragranticaVotes.toLocaleString()} 評)`
-                        : ""}
-                    </div>
-                    <h2 className="ts-title m-0 mt-0.5 text-xl text-[var(--ink)]">
-                      {portrait.name}
-                    </h2>
-                    <div className="text-xs text-[var(--accent)] mt-0.5">
-                      香調家族：{portrait.family}
-                      {portrait.accords && portrait.accords.length > 0
-                        ? ` · ${portrait.accords.slice(0, 4).join(" / ")}`
-                        : ""}
+              {/* Left Column: Flacon Portrait + Architectural Pyramid */}
+              <div className="relative overflow-hidden rounded-2xl border border-[var(--edge)] bg-[var(--paper)] p-4 sm:p-5 lg:col-span-6 flex flex-col gap-4">
+                {/* Ambient radial scent aura */}
+                <div
+                  className="pointer-events-none absolute -top-12 -left-10 h-64 w-64 rounded-full blur-2xl"
+                  style={{
+                    background: `radial-gradient(circle, ${
+                      isDark ? portraitPalette.auraDark : portraitPalette.auraLight
+                    } 0%, transparent 72%)`,
+                  }}
+                  aria-hidden="true"
+                />
+                <div
+                  className="pointer-events-none absolute inset-x-0 top-0 h-40"
+                  style={{
+                    background: `radial-gradient(ellipse at 18% 0%, ${
+                      isDark
+                        ? portraitPalette.accentTintDark
+                        : portraitPalette.accentTintLight
+                    } 0%, transparent 70%)`,
+                  }}
+                  aria-hidden="true"
+                />
+
+                {/* Sculpted Flacon on Plinth beside House & Title */}
+                <div className="relative z-10 flex flex-col sm:flex-row sm:items-center gap-4">
+                  <div className="mx-auto sm:mx-0 flex shrink-0 flex-col items-center">
+                    <div
+                      className="flex flex-col items-center justify-end rounded-2xl border border-[var(--edge)] bg-[var(--surface)]/75 px-4 pt-3 pb-2.5"
+                      style={{ boxShadow: "var(--card-shadow)" }}
+                    >
+                      <PerfumeFlacon
+                        brand={portrait.house}
+                        name={portrait.name}
+                        concentration={portrait.concentration}
+                        family={portrait.family}
+                        notes={portrait.flatNotes}
+                        category="full"
+                        bottleMl={100}
+                        remainingMl={86}
+                        size="md"
+                      />
+                      <div className="atelier-shelf-plank mt-1" aria-hidden="true" />
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    {isPublic && (
+
+                  <div className="min-w-0 flex-1 flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="atelier-kicker truncate">
+                        {portrait.house}
+                        {portrait.year ? ` · ${portrait.year}` : ""}
+                      </span>
+                      {portrait.fragranticaRating ? (
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums"
+                          style={{
+                            backgroundColor: "var(--brass-soft)",
+                            borderColor:
+                              "color-mix(in srgb, var(--brass) 32%, var(--edge))",
+                            color: "color-mix(in srgb, var(--brass) 82%, var(--ink))",
+                          }}
+                        >
+                          <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+                          {portrait.fragranticaRating.toFixed(2)}★
+                          {portrait.fragranticaVotes
+                            ? ` (${portrait.fragranticaVotes.toLocaleString()} 評)`
+                            : ""}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <h2 className="atelier-display m-0 text-[clamp(1.45rem,1.2rem+0.6vw,1.9rem)] leading-[1.12] text-[var(--ink)]">
+                      {portrait.name}
+                    </h2>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--edge)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink)]">
+                        <span
+                          className="h-2 w-2 rounded-full shrink-0"
+                          style={{ backgroundColor: portraitPalette.dotColor }}
+                          aria-hidden="true"
+                        />
+                        {portrait.family}
+                      </span>
+                      {portrait.accords &&
+                        portrait.accords.slice(0, 4).map((acc) => (
+                          <span
+                            key={acc}
+                            className="rounded-full border border-[var(--edge)] bg-[var(--surface)]/80 px-2.5 py-0.5 text-[11px] text-[var(--ink-muted)]"
+                          >
+                            {acc}
+                          </span>
+                        ))}
+                    </div>
+
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      {isPublic && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleQuickAddToCabinet(portrait, audit, "full")
+                          }
+                          className="ts-button !min-h-8 !rounded-full !px-3 !text-xs"
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          加入我的香櫃
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => handleQuickAddToCabinet(portrait, audit, "full")}
-                        className="ts-button !min-h-8 !px-2.5 !text-xs"
+                        onClick={() =>
+                          handleQuickAddToCabinet(portrait, audit, "planned")
+                        }
+                        className="ts-button-secondary !min-h-8 !rounded-full !px-3 !text-xs"
                       >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        加入我的香櫃
+                        加入預定清單
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleQuickAddToCabinet(portrait, audit, "planned")}
-                      className="ts-button-secondary !min-h-8 !px-2.5 !text-xs"
-                    >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      加入預定清單
-                    </button>
+                    </div>
                   </div>
                 </div>
 
                 {addedNotice && (
-                  <p className="m-0 text-xs font-medium text-[var(--ok-ink)]">
+                  <p className="relative z-10 m-0 text-xs font-medium text-[var(--ok-ink)]">
                     {addedNotice}
                   </p>
                 )}
 
-                <NotesBlock portrait={portrait} />
+                <div className="relative z-10">
+                  <OlfactoryPyramid
+                    pyramid={portrait.pyramid}
+                    family={portrait.family}
+                    name={portrait.name}
+                    isLinear={portrait.isLinear}
+                    flatNotes={portrait.flatNotes}
+                    compact
+                  />
+                </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-[11px] text-[var(--ink-soft)]">{portrait.cite}</span>
+                <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--edge)] pt-3 text-xs">
+                  <span className="text-[11px] text-[var(--ink-soft)]">
+                    {portrait.cite}
+                  </span>
                   <div className="flex flex-wrap items-center gap-3">
                     <a
                       href={
@@ -895,84 +1115,134 @@ export function OverlapScanner({
                 </div>
               </div>
 
-              <div className="lg:col-span-6 flex flex-col gap-3">
+              {/* Right Column: Circular Overlap Gauge + Verdict + Similarity Bars */}
+              <div className="lg:col-span-6 flex flex-col gap-3.5">
                 <div
-                  className="rounded-xl border p-4"
+                  className="rounded-2xl border p-4 sm:p-5 flex items-center gap-4"
                   style={{
-                    backgroundColor:
-                      audit.verdict === "gap_filler"
-                        ? "var(--ok-bg)"
-                        : audit.verdict === "high_overlap"
-                        ? "var(--danger-bg)"
-                        : "var(--warn-bg)",
-                    borderColor: "var(--edge)",
-                    color:
-                      audit.verdict === "gap_filler"
-                        ? "var(--ok-ink)"
-                        : audit.verdict === "high_overlap"
-                        ? "var(--danger-ink)"
-                        : "var(--warn-ink)",
+                    backgroundColor: verdictTokens.bg,
+                    borderColor: verdictTokens.border,
+                    color: verdictTokens.ink,
                   }}
                 >
-                  <div className="flex items-center gap-2 font-semibold text-sm">
-                    {audit.verdict === "gap_filler" ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    ) : audit.verdict === "high_overlap" ? (
-                      <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>{audit.verdictLabel}</span>
+                  <OverlapRing
+                    pct={audit.maxSimilarityPct}
+                    verdict={audit.verdict}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 font-semibold text-sm">
+                      {audit.verdict === "gap_filler" ? (
+                        <CheckCircle2
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : audit.verdict === "high_overlap" ? (
+                        <ShieldAlert
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <AlertTriangle
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{audit.verdictLabel}</span>
+                    </div>
+                    <p className="mt-1.5 mb-0 text-xs leading-relaxed opacity-95">
+                      {audit.verdictSummary}
+                    </p>
                   </div>
-                  <p className="mt-1.5 mb-0 text-xs leading-relaxed opacity-95">
-                    {audit.verdictSummary}
-                  </p>
                 </div>
 
                 {audit.fillsGaps.length > 0 && (
-                  <div className="rounded-xl border border-[var(--edge)] bg-[var(--paper)] p-3 text-xs">
-                    <div className="font-semibold text-[var(--ink)]">
-                      命中香櫃空缺：{audit.fillsGaps.map((g) => g.title).join("、")}
+                  <div className="atelier-card rounded-2xl p-4 text-xs">
+                    <div className="flex items-center gap-1.5 font-semibold text-[var(--ink)]">
+                      <Sparkles
+                        className="h-3.5 w-3.5 shrink-0"
+                        style={{ color: "var(--brass)" }}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        命中香櫃空缺：{audit.fillsGaps.map((g) => g.title).join("、")}
+                      </span>
                     </div>
-                    <p className="m-0 mt-1 text-[var(--ink-muted)]">
+                    <p className="m-0 mt-1.5 text-[var(--ink-muted)] leading-relaxed">
                       {audit.fillsGaps[0].reason}
                     </p>
                   </div>
                 )}
 
                 {audit.topMatches.length > 0 && (
-                <div>
-                  <div className="text-xs font-semibold text-[var(--ink)] mb-2">
-                    同你現有香櫃最接近嘅 {audit.topMatches.length} 支
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    {audit.topMatches.map((m) => (
-                      <div
-                        key={m.perfume.id}
-                        className="flex items-center justify-between gap-3 rounded-lg border border-[var(--edge)] bg-[var(--paper)] px-3 py-2 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => onInspectPerfume(m.perfume.id)}
-                            className="font-semibold text-[var(--ink)] hover:text-[var(--accent)] cursor-pointer text-left"
+                  <div className="flex flex-col gap-2.5">
+                    <div className="flex items-center justify-between gap-2 px-0.5">
+                      <span className="text-xs font-semibold text-[var(--ink)]">
+                        同你現有香櫃最接近嘅 {audit.topMatches.length} 支
+                      </span>
+                      <span className="text-[11px] text-[var(--ink-soft)]">
+                        撳香名可開詳情卡
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-2.5">
+                      {audit.topMatches.map((m) => {
+                        const matchPalette = getScentPalette(
+                          m.perfume.scentoFamily,
+                          getPerfumeFlatNotes(m.perfume),
+                          m.perfume.name
+                        );
+                        const barColor = getSimilarityBarColor(m.similarityPct);
+                        return (
+                          <div
+                            key={m.perfume.id}
+                            className="atelier-card rounded-2xl px-3.5 py-3 text-xs flex flex-col gap-2"
                           >
-                            {m.perfume.brand} – {m.perfume.name}
-                          </button>
-                          <div className="text-[11px] text-[var(--ink-soft)] truncate">
-                            {m.sharedNotes.length > 0
-                              ? `共通香材：${m.sharedNotes.join(", ")}`
-                              : "無直接重疊主材"}
-                            {m.sameFamily ? " · 同家族" : ""}
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0 flex items-start gap-2.5">
+                                <span
+                                  className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/10"
+                                  style={{ backgroundColor: matchPalette.dotColor }}
+                                  aria-hidden="true"
+                                />
+                                <div className="min-w-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => onInspectPerfume(m.perfume.id)}
+                                    className="font-semibold text-[var(--ink)] hover:text-[var(--accent)] cursor-pointer text-left transition-colors"
+                                  >
+                                    {m.perfume.brand} – {m.perfume.name}
+                                  </button>
+                                  <div className="mt-0.5 text-[11px] text-[var(--ink-soft)] break-words">
+                                    {m.sharedNotes.length > 0
+                                      ? `共通香材：${m.sharedNotes.join(", ")}`
+                                      : "無直接重疊主材"}
+                                    {m.sameFamily ? " · 同家族" : ""}
+                                  </div>
+                                </div>
+                              </div>
+                              <span
+                                className="shrink-0 font-semibold tabular-nums text-sm leading-none"
+                                style={{ color: barColor }}
+                              >
+                                {m.similarityPct}%
+                              </span>
+                            </div>
+                            <div
+                              className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]"
+                              aria-hidden="true"
+                            >
+                              <div
+                                className="h-full rounded-full transition-all duration-500 ease-out"
+                                style={{
+                                  width: `${Math.max(4, Math.min(100, m.similarityPct))}%`,
+                                  backgroundColor: barColor,
+                                }}
+                              />
+                            </div>
                           </div>
-                        </div>
-                        <span className="shrink-0 font-semibold tabular-nums text-[var(--ink)]">
-                          {m.similarityPct}%
-                        </span>
-                      </div>
-                    ))}
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
                 )}
               </div>
             </div>
@@ -982,38 +1252,42 @@ export function OverlapScanner({
 
       {/* MODE B: Live 2-Perfume Contrast Duel (24,256 Fragrantica + Scento) */}
       {mode === "duel" && (
-        <div className="rounded-2xl border border-[var(--edge-strong)] bg-[var(--surface)] p-5 flex flex-col gap-4">
+        <div className="atelier-card-elevated rounded-[1.5rem] p-4 sm:p-6 flex flex-col gap-5">
           <form
             onSubmit={(e) => {
               e.preventDefault();
               runDuel(duelInputA, duelInputB);
             }}
-            className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end text-sm"
+            className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end text-sm"
           >
             <label className="sm:col-span-5 flex flex-col gap-1">
-              <span className="text-xs text-[var(--ink-muted)]">選手 A（品牌或香名）</span>
+              <span className="text-xs font-medium text-[var(--ink-muted)]">
+                選手 A（品牌或香名）
+              </span>
               <input
                 type="text"
                 value={duelInputA}
                 onChange={(e) => setDuelInputA(e.target.value)}
                 placeholder="例如 LV Imagination"
-                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)]"
+                className="rounded-xl border border-[var(--edge-strong)] bg-[var(--paper)] px-3.5 py-2.5 text-[var(--ink)] focus:border-[var(--accent)]"
               />
             </label>
             <label className="sm:col-span-5 flex flex-col gap-1">
-              <span className="text-xs text-[var(--ink-muted)]">選手 B（品牌或香名）</span>
+              <span className="text-xs font-medium text-[var(--ink-muted)]">
+                選手 B（品牌或香名）
+              </span>
               <input
                 type="text"
                 value={duelInputB}
                 onChange={(e) => setDuelInputB(e.target.value)}
                 placeholder="例如 Nishane Wulong Cha"
-                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)]"
+                className="rounded-xl border border-[var(--edge-strong)] bg-[var(--paper)] px-3.5 py-2.5 text-[var(--ink)] focus:border-[var(--accent)]"
               />
             </label>
             <button
               type="submit"
               disabled={duelLoading}
-              className="sm:col-span-2 ts-button"
+              className="sm:col-span-2 ts-button !rounded-full"
             >
               {duelLoading ? "比對中…" : "並排對決"}
             </button>
@@ -1027,7 +1301,7 @@ export function OverlapScanner({
                 type="button"
                 data-quick-duel={idx}
                 onClick={() => runDuel(d.a, d.b)}
-                className="rounded-md border border-[var(--edge)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[var(--ink-muted)] hover:border-[var(--accent)] hover:text-[var(--ink)] cursor-pointer"
+                className="rounded-full border border-[var(--edge)] bg-[var(--surface-subtle)] px-3 py-1 text-[var(--ink-muted)] hover:border-[var(--accent)] hover:text-[var(--ink)] cursor-pointer transition-colors"
               >
                 {d.label}
               </button>
@@ -1037,7 +1311,7 @@ export function OverlapScanner({
           {duelError && (
             <div
               role="alert"
-              className="rounded-lg border px-3 py-2 text-xs"
+              className="rounded-xl border px-3.5 py-2.5 text-xs"
               style={{
                 backgroundColor: "var(--warn-bg)",
                 borderColor: "var(--warn-edge)",
@@ -1049,20 +1323,23 @@ export function OverlapScanner({
           )}
 
           {duelResult ? (
-            <div className="border-t border-[var(--edge)] pt-4 flex flex-col gap-4">
+            <div className="border-t border-[var(--edge)] pt-5 flex flex-col gap-4">
               {duelRecommendation && (
                 <div
-                  className="rounded-xl border px-4 py-3 text-xs leading-relaxed"
+                  className="rounded-2xl border px-4 py-3.5 text-xs leading-relaxed"
                   style={{
                     backgroundColor: "var(--accent-soft)",
-                    borderColor: "var(--edge)",
+                    borderColor:
+                      "color-mix(in srgb, var(--accent) 24%, var(--edge))",
                     color: "var(--ink)",
                   }}
                 >
-                  <div className="font-semibold text-[var(--accent)] mb-0.5">
-                    對比你現有香櫃結論
+                  <div className="atelier-kicker mb-1">
+                    Curator Verdict · 對比你現有香櫃結論
                   </div>
-                  <div>{duelRecommendation}</div>
+                  <div className="text-sm font-medium text-[var(--ink)] leading-relaxed">
+                    {duelRecommendation}
+                  </div>
                   {duelResult.contrast?.lede && (
                     <div className="mt-1.5 text-[var(--ink-muted)]">
                       Scento 補充：{duelResult.contrast.lede}
@@ -1075,79 +1352,146 @@ export function OverlapScanner({
                 {[
                   { p: duelResult.a, a: duelResult.auditA, tag: "選手 A" },
                   { p: duelResult.b, a: duelResult.auditB, tag: "選手 B" },
-                ].map(({ p, a, tag }) => (
-                  <div
-                    key={tag}
-                    className="rounded-xl border border-[var(--edge)] bg-[var(--paper)] p-4 flex flex-col gap-3"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-xs text-[var(--ink-soft)] tabular-nums">
-                          {tag} · {p.house}
-                          {p.fragranticaRating ? ` · ${p.fragranticaRating.toFixed(2)}★` : ""}
-                        </div>
-                        <h3 className="ts-title m-0 mt-0.5 text-lg text-[var(--ink)]">
-                          {p.name}
-                        </h3>
-                      </div>
-                      <span
-                        className="rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums"
+                ].map(({ p, a, tag }) => {
+                  const pPalette = getScentPalette(p.family, p.flatNotes, p.name);
+                  const vt = getVerdictTokens(a.verdict);
+                  return (
+                    <div
+                      key={tag}
+                      className="relative overflow-hidden rounded-2xl border border-[var(--edge)] bg-[var(--paper)] p-4 sm:p-5 flex flex-col gap-3.5"
+                    >
+                      {/* Ambient scent aura */}
+                      <div
+                        className="pointer-events-none absolute -top-10 -left-8 h-48 w-48 rounded-full blur-2xl"
                         style={{
-                          backgroundColor:
-                            a.verdict === "gap_filler"
-                              ? "var(--ok-bg)"
-                              : a.verdict === "high_overlap"
-                              ? "var(--danger-bg)"
-                              : "var(--warn-bg)",
-                          color:
-                            a.verdict === "gap_filler"
-                              ? "var(--ok-ink)"
-                              : a.verdict === "high_overlap"
-                              ? "var(--danger-ink)"
-                              : "var(--warn-ink)",
+                          background: `radial-gradient(circle, ${
+                            isDark ? pPalette.auraDark : pPalette.auraLight
+                          } 0%, transparent 72%)`,
+                        }}
+                        aria-hidden="true"
+                      />
+
+                      <div className="relative z-10 flex items-start gap-3.5">
+                        <div
+                          className="shrink-0 flex flex-col items-center rounded-xl border border-[var(--edge)] bg-[var(--surface)]/80 px-2.5 pt-2 pb-2"
+                          style={{ boxShadow: "var(--card-shadow)" }}
+                        >
+                          <PerfumeFlacon
+                            brand={p.house}
+                            name={p.name}
+                            concentration={p.concentration}
+                            family={p.family}
+                            notes={p.flatNotes}
+                            category="full"
+                            bottleMl={100}
+                            remainingMl={86}
+                            size="sm"
+                          />
+                          <div className="atelier-shelf-plank mt-0.5" aria-hidden="true" />
+                        </div>
+
+                        <div className="min-w-0 flex-1 flex flex-col gap-1">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="atelier-kicker truncate">
+                              {tag} · {p.house}
+                            </span>
+                            <span
+                              className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums"
+                              style={{
+                                backgroundColor: vt.bg,
+                                color: vt.ink,
+                              }}
+                            >
+                              重疊 {a.maxSimilarityPct}%
+                            </span>
+                          </div>
+                          <h3 className="atelier-display m-0 text-xl leading-tight text-[var(--ink)]">
+                            {p.name}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            {p.fragranticaRating ? (
+                              <span
+                                className="inline-flex items-center gap-0.5 font-semibold tabular-nums"
+                                style={{ color: "var(--brass)" }}
+                              >
+                                <Star
+                                  className="h-3 w-3 fill-current"
+                                  aria-hidden="true"
+                                />
+                                {p.fragranticaRating.toFixed(2)}★
+                              </span>
+                            ) : null}
+                            <span className="inline-flex items-center gap-1 text-[var(--ink-soft)]">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full"
+                                style={{ backgroundColor: pPalette.dotColor }}
+                                aria-hidden="true"
+                              />
+                              {p.family}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div
+                        className="relative z-10 flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium"
+                        style={{
+                          backgroundColor: vt.bg,
+                          borderColor: vt.border,
+                          color: vt.ink,
                         }}
                       >
-                        重疊 {a.maxSimilarityPct}%
-                      </span>
-                    </div>
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: vt.ink }}
+                          aria-hidden="true"
+                        />
+                        {a.verdictLabel}
+                      </div>
 
-                    <div className="text-xs font-medium text-[var(--ink)]">
-                      {a.verdictLabel}
-                    </div>
+                      <div className="relative z-10">
+                        <OlfactoryPyramid
+                          pyramid={p.pyramid}
+                          family={p.family}
+                          name={p.name}
+                          isLinear={p.isLinear}
+                          flatNotes={p.flatNotes}
+                          compact
+                        />
+                      </div>
 
-                    <NotesBlock portrait={p} />
+                      <div className="relative z-10 text-xs text-[var(--ink-muted)]">
+                        最似你現有：
+                        {a.topMatches[0]
+                          ? `${a.topMatches[0].perfume.brand} ${a.topMatches[0].perfume.name}（${a.topMatches[0].similarityPct}%）`
+                          : "—"}
+                      </div>
 
-                    <div className="text-xs text-[var(--ink-muted)]">
-                      最似你現有：
-                      {a.topMatches[0]
-                        ? `${a.topMatches[0].perfume.brand} ${a.topMatches[0].perfume.name}（${a.topMatches[0].similarityPct}%）`
-                        : "—"}
+                      <div className="relative z-10 mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[var(--edge)] pt-3 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => handleQuickAddToCabinet(p, a)}
+                          className="ts-button-secondary !min-h-8 !rounded-full !px-3 !text-xs"
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          加入預定
+                        </button>
+                        <a
+                          href={
+                            p.fragranticaUrl ||
+                            buildFragranticaSearchUrl(`${p.house} ${p.name}`)
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline"
+                        >
+                          Fragrantica 原頁
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      </div>
                     </div>
-
-                    <div className="flex items-center justify-between gap-2 pt-1 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => handleQuickAddToCabinet(p, a)}
-                        className="ts-button-secondary !min-h-8 !px-2.5 !text-xs"
-                      >
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        加入預定
-                      </button>
-                      <a
-                        href={
-                          p.fragranticaUrl ||
-                          buildFragranticaSearchUrl(`${p.house} ${p.name}`)
-                        }
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline"
-                      >
-                        Fragrantica 原頁
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      </a>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ) : (
@@ -1160,62 +1504,90 @@ export function OverlapScanner({
 
       {/* Japan LV Purchase & Decanting Practical Checklist (Personal mode only) */}
       {!isPublic && (
-      <div className="rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5">
-        <button
-          type="button"
-          onClick={() => setShowJapanChecklist((v) => !v)}
-          className="flex w-full items-center justify-between gap-3 text-left cursor-pointer"
-        >
-          <div className="flex items-center gap-2">
-            <Plane className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
-            <h2 className="m-0 text-base font-semibold text-[var(--ink)]">
-              日本買香 & LV 50/50 分裝實戰清單
-            </h2>
-            <span className="text-xs text-[var(--ink-soft)] tabular-nums">
-              （已完成 {checkedCount} / {JAPAN_LV_ITEMS.length}）
-            </span>
-          </div>
-          {showJapanChecklist ? (
-            <ChevronUp className="h-4 w-4 text-[var(--ink-muted)]" aria-hidden="true" />
-          ) : (
-            <ChevronDown className="h-4 w-4 text-[var(--ink-muted)]" aria-hidden="true" />
-          )}
-        </button>
+        <div className="atelier-card rounded-2xl p-4 sm:p-5">
+          <button
+            type="button"
+            onClick={() => setShowJapanChecklist((v) => !v)}
+            className="flex w-full items-center justify-between gap-3 text-left cursor-pointer"
+          >
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <Plane
+                className="h-4 w-4 shrink-0"
+                style={{ color: "var(--brass)" }}
+                aria-hidden="true"
+              />
+              <h2 className="atelier-display m-0 text-xl text-[var(--ink)]">
+                日本買香 & LV 50/50 分裝實戰清單
+              </h2>
+              <span className="rounded-full border border-[var(--edge)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[11px] text-[var(--ink-soft)] tabular-nums">
+                已完成 {checkedCount} / {JAPAN_LV_ITEMS.length}
+              </span>
+            </div>
+            {showJapanChecklist ? (
+              <ChevronUp
+                className="h-4 w-4 shrink-0 text-[var(--ink-muted)]"
+                aria-hidden="true"
+              />
+            ) : (
+              <ChevronDown
+                className="h-4 w-4 shrink-0 text-[var(--ink-muted)]"
+                aria-hidden="true"
+              />
+            )}
+          </button>
 
-        {showJapanChecklist && (
-          <div className="mt-3.5 grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {JAPAN_LV_ITEMS.map((item) => {
-              const checked = !!japanChecklist[item.id];
-              return (
-                <label
-                  key={item.id}
-                  className={`flex items-start gap-2.5 rounded-xl border p-3 text-xs leading-relaxed cursor-pointer transition-colors ${
-                    checked
-                      ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink-muted)] line-through"
-                      : "border-[var(--edge)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--edge-strong)]"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => onToggleJapanCheck(item.id)}
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
-                  />
-                  <span>{item.label}</span>
-                </label>
-              );
-            })}
-          </div>
-        )}
-      </div>
+          {showJapanChecklist && (
+            <>
+              <div
+                className="mt-3 h-1 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]"
+                aria-hidden="true"
+              >
+                <div
+                  className="h-full rounded-full transition-all duration-500 ease-out"
+                  style={{
+                    width: `${(checkedCount / JAPAN_LV_ITEMS.length) * 100}%`,
+                    backgroundColor: "var(--accent)",
+                  }}
+                />
+              </div>
+              <div className="mt-3.5 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {JAPAN_LV_ITEMS.map((item) => {
+                  const checked = !!japanChecklist[item.id];
+                  return (
+                    <label
+                      key={item.id}
+                      className={`flex items-start gap-2.5 rounded-xl border p-3 text-xs leading-relaxed cursor-pointer transition-colors ${
+                        checked
+                          ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink-muted)] line-through"
+                          : "border-[var(--edge)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--edge-strong)]"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => onToggleJapanCheck(item.id)}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                      />
+                      <span>{item.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
       )}
 
       {/* HK / Japan Price Arbitrage Calculator + Trusted HK Shops */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-7 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5 flex flex-col gap-4">
-          <div className="flex items-center gap-2">
-            <Calculator className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
-            <h2 className="m-0 text-base font-semibold text-[var(--ink)]">
+        <div className="lg:col-span-7 atelier-card rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
+          <div className="flex items-center gap-2 border-b border-[var(--edge)] pb-3">
+            <Calculator
+              className="h-4 w-4 shrink-0"
+              style={{ color: "var(--brass)" }}
+              aria-hidden="true"
+            />
+            <h2 className="atelier-display m-0 text-xl text-[var(--ink)]">
               海外退稅價 vs 香港水貨格價計數機
             </h2>
           </div>
@@ -1231,7 +1603,7 @@ export function OverlapScanner({
                   setFxRate(String(FX_DEFAULTS[key].rate));
                   setTaxRefundPct(String(FX_DEFAULTS[key].defaultRefund));
                 }}
-                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 text-[var(--ink)]"
+                className="rounded-xl border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 text-[var(--ink)]"
               >
                 {Object.entries(FX_DEFAULTS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -1242,23 +1614,27 @@ export function OverlapScanner({
             </label>
 
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-[var(--ink-muted)]">標價（外幣/港幣）</span>
+              <span className="text-xs text-[var(--ink-muted)]">
+                標價（外幣/港幣）
+              </span>
               <input
                 type="number"
                 value={foreignPrice}
                 onChange={(e) => setForeignPrice(e.target.value)}
-                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 tabular-nums text-[var(--ink)]"
+                className="rounded-xl border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 tabular-nums text-[var(--ink)]"
               />
             </label>
 
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-[var(--ink-muted)]">匯率（1 外幣 → HKD）</span>
+              <span className="text-xs text-[var(--ink-muted)]">
+                匯率（1 外幣 → HKD）
+              </span>
               <input
                 type="number"
                 step="0.001"
                 value={fxRate}
                 onChange={(e) => setFxRate(e.target.value)}
-                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 tabular-nums text-[var(--ink)]"
+                className="rounded-xl border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 tabular-nums text-[var(--ink)]"
               />
             </label>
 
@@ -1269,7 +1645,7 @@ export function OverlapScanner({
                 step="0.5"
                 value={taxRefundPct}
                 onChange={(e) => setTaxRefundPct(e.target.value)}
-                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 tabular-nums text-[var(--ink)]"
+                className="rounded-xl border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 tabular-nums text-[var(--ink)]"
               />
             </label>
 
@@ -1279,49 +1655,60 @@ export function OverlapScanner({
                 type="number"
                 value={bottleMl}
                 onChange={(e) => setBottleMl(e.target.value)}
-                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 tabular-nums text-[var(--ink)]"
+                className="rounded-xl border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 tabular-nums text-[var(--ink)]"
               />
             </label>
 
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-[var(--ink-muted)]">香港參考價（HKD）</span>
+              <span className="text-xs text-[var(--ink-muted)]">
+                香港參考價（HKD）
+              </span>
               <input
                 type="number"
                 value={hkBenchmark}
                 onChange={(e) => setHkBenchmark(e.target.value)}
-                className="rounded-lg border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 tabular-nums text-[var(--ink)]"
+                className="rounded-xl border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-2 tabular-nums text-[var(--ink)]"
               />
             </label>
           </div>
 
-          <label className="flex items-center justify-between gap-3 text-xs text-[var(--ink-muted)]">
-            <span>信用卡淨手續費 / 回贈（例：Mox 0% 填 0；有 2% 淨回贈填 -2；外幣手續費 1.95% 填 1.95）</span>
+          <label className="flex flex-wrap items-center justify-between gap-2.5 text-xs text-[var(--ink-muted)]">
+            <span className="flex-1 min-w-[12rem] leading-relaxed">
+              信用卡淨手續費 / 回贈（例：Mox 0% 填 0；有 2% 淨回贈填 -2；外幣手續費 1.95% 填 1.95）
+            </span>
             <input
               type="number"
               step="0.1"
               value={cardNetPct}
               onChange={(e) => setCardNetPct(e.target.value)}
-              className="w-20 rounded-md border border-[var(--edge-strong)] bg-[var(--paper)] px-2 py-1 text-right tabular-nums text-[var(--ink)]"
+              className="w-20 shrink-0 rounded-xl border border-[var(--edge-strong)] bg-[var(--paper)] px-2.5 py-1.5 text-right tabular-nums text-[var(--ink)]"
             />
           </label>
 
-          <div className="grid grid-cols-3 gap-3 rounded-xl bg-[var(--surface-subtle)] p-3.5 tabular-nums">
-            <div>
-              <div className="text-xs text-[var(--ink-soft)]">淨入手價</div>
-              <div className="mt-0.5 text-lg font-semibold text-[var(--ink)]">
+          {/* Refined tabular result strip */}
+          <div className="atelier-inset grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--edge)] rounded-2xl overflow-hidden tabular-nums">
+            <div className="p-3.5 sm:px-4">
+              <div className="text-[11px] tracking-[0.04em] text-[var(--ink-soft)]">
+                淨入手價
+              </div>
+              <div className="atelier-display mt-1 text-2xl leading-none text-[var(--ink)]">
                 HK${calc.netHkd.toLocaleString()}
               </div>
             </div>
-            <div>
-              <div className="text-xs text-[var(--ink-soft)]">每 ml 成本</div>
-              <div className="mt-0.5 text-lg font-semibold text-[var(--ink)]">
+            <div className="p-3.5 sm:px-4">
+              <div className="text-[11px] tracking-[0.04em] text-[var(--ink-soft)]">
+                每 ml 成本
+              </div>
+              <div className="atelier-display mt-1 text-2xl leading-none text-[var(--ink)]">
                 HK${calc.perMl}
               </div>
             </div>
-            <div>
-              <div className="text-xs text-[var(--ink-soft)]">對比香港參考價</div>
+            <div className="p-3.5 sm:px-4">
+              <div className="text-[11px] tracking-[0.04em] text-[var(--ink-soft)]">
+                對比香港參考價
+              </div>
               <div
-                className="mt-0.5 text-lg font-semibold"
+                className="atelier-display mt-1 text-2xl leading-none"
                 style={{
                   color:
                     calc.diff > 0
@@ -1342,29 +1729,31 @@ export function OverlapScanner({
         </div>
 
         {/* HK Shop Benchmarks */}
-        <div className="lg:col-span-5 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5 flex flex-col gap-3">
-          <h2 className="m-0 text-base font-semibold text-[var(--ink)]">
-            香港及日本格價參考店
-          </h2>
-          <div className="flex flex-col gap-3">
+        <div className="lg:col-span-5 atelier-card rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--edge)] pb-3">
+            <h2 className="atelier-display m-0 text-xl text-[var(--ink)]">
+              香港及日本格價參考店
+            </h2>
+            <span className="atelier-kicker shrink-0">Verified</span>
+          </div>
+          <div className="flex flex-col divide-y divide-[var(--edge)]">
             {HK_SHOP_BENCHMARKS.map((shop) => (
-              <div
-                key={shop.name}
-                className="border-b border-[var(--edge)] pb-3 last:border-b-0 last:pb-0 text-xs"
-              >
-                <div className="flex items-center justify-between gap-2">
+              <div key={shop.name} className="py-3 first:pt-1 last:pb-0 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <a
                     href={shop.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-semibold text-[var(--ink)] hover:text-[var(--accent)]"
+                    className="inline-flex items-center gap-1 font-semibold text-[var(--ink)] hover:text-[var(--accent)] transition-colors"
                   >
                     {shop.name}
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                   </a>
-                  <span className="text-[var(--ink-soft)]">{shop.shipping}</span>
+                  <span className="rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[11px] text-[var(--ink-soft)]">
+                    {shop.shipping}
+                  </span>
                 </div>
-                <p className="m-0 mt-1 text-[var(--ink-muted)] leading-relaxed">
+                <p className="m-0 mt-1.5 text-[var(--ink-muted)] leading-relaxed">
                   {shop.note}
                 </p>
               </div>
