@@ -41,6 +41,11 @@ export interface Perfume {
   remainingMl: number;
   sizeUnconfirmed?: boolean;
   fragranticaRef?: number;
+  fragranticaId?: string;
+  imageUrl?: string;
+  accords?: string[];
+  pros?: string[];
+  cons?: string[];
   originNote?: string;
   scentoFamily: string;
   scentoSubfamily?: string;

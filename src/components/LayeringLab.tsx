@@ -476,6 +476,8 @@ export function LayeringLab({
                           category={base?.category ?? "planned"}
                           bottleMl={base?.bottleMl ?? 50}
                           remainingMl={base?.remainingMl ?? 50}
+                          imageUrl={base?.imageUrl}
+                          fragranticaId={base?.fragranticaId}
                           size="xs"
                         />
                       </button>
@@ -553,6 +555,8 @@ export function LayeringLab({
                           category={top?.category ?? "planned"}
                           bottleMl={top?.bottleMl ?? 50}
                           remainingMl={top?.remainingMl ?? 50}
+                          imageUrl={top?.imageUrl}
+                          fragranticaId={top?.fragranticaId}
                           size="xs"
                         />
                       </button>
@@ -685,6 +689,8 @@ export function LayeringLab({
                           category={basePerfume.category}
                           bottleMl={basePerfume.bottleMl}
                           remainingMl={basePerfume.remainingMl}
+                          imageUrl={basePerfume.imageUrl}
+                          fragranticaId={basePerfume.fragranticaId}
                           size="sm"
                         />
                       </div>
@@ -766,6 +772,8 @@ export function LayeringLab({
                           category={topPerfume.category}
                           bottleMl={topPerfume.bottleMl}
                           remainingMl={topPerfume.remainingMl}
+                          imageUrl={topPerfume.imageUrl}
+                          fragranticaId={topPerfume.fragranticaId}
                           size="sm"
                         />
                       </div>

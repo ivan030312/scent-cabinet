@@ -187,6 +187,28 @@ html[data-theme="dark"] .atelier-banner-night {
   opacity: 1;
 }
 
+/* Real Studio Bottle Photography Blending (seamless on daylight, illuminated vitrine in dark) */
+.flacon-photo-frame {
+  background-color: transparent;
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+
+.flacon-photo-img {
+  mix-blend-mode: multiply;
+  filter: contrast(1.03) saturate(1.04);
+}
+
+html[data-theme="dark"] .flacon-photo-frame {
+  background: radial-gradient(circle at 50% 42%, #ffffff 0%, #f4efe6 100%);
+  border: 1px solid rgba(217, 176, 114, 0.28);
+  box-shadow: inset 0 0 14px rgba(24, 18, 12, 0.08), 0 8px 20px -10px rgba(0, 0, 0, 0.72);
+}
+
+html[data-theme="dark"] .flacon-photo-img {
+  mix-blend-mode: multiply;
+  filter: contrast(1.04) saturate(1.05);
+}
+
 /* Illuminated Boutique Shelf Ledge */
 .atelier-shelf-tile {
   position: relative;

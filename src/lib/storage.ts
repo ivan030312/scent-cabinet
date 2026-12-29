@@ -47,6 +47,29 @@ export function getDefaultState(isPublic = false): PersistedState {
   };
 }
 
+const INITIAL_MAP = new Map(INITIAL_PERFUMES.map((p) => [p.id, p]));
+
+function hydratePerfumeMetadata(p: Perfume): Perfume {
+  const seed = INITIAL_MAP.get(p.id);
+  const urlId = p.scentoUrl?.match(/-(\d+)\.html(?:\?.*)?$/i)?.[1];
+  const fragranticaId = p.fragranticaId ?? seed?.fragranticaId ?? urlId;
+  const imageUrl =
+    p.imageUrl ??
+    seed?.imageUrl ??
+    (fragranticaId
+      ? `https://fimgs.net/mdimg/perfume/375x500.${fragranticaId}.jpg`
+      : undefined);
+
+  return {
+    ...p,
+    fragranticaId,
+    imageUrl,
+    accords: p.accords && p.accords.length > 0 ? p.accords : seed?.accords,
+    pros: p.pros && p.pros.length > 0 ? p.pros : seed?.pros,
+    cons: p.cons && p.cons.length > 0 ? p.cons : seed?.cons,
+  };
+}
+
 export function loadState(isPublic = false): PersistedState {
   const fallback = getDefaultState(isPublic);
   if (typeof window === "undefined") return fallback;
@@ -63,7 +86,7 @@ export function loadState(isPublic = false): PersistedState {
     }
     return {
       version: 1,
-      perfumes: parsed.perfumes,
+      perfumes: parsed.perfumes.map(hydratePerfumeMetadata),
       customRecipes: Array.isArray(parsed.customRecipes) ? parsed.customRecipes : [],
       wearLogs: Array.isArray(parsed.wearLogs) ? parsed.wearLogs : [],
       japanChecklist:

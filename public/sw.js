@@ -1,4 +1,4 @@
-const CACHE_NAME = "scent-cabinet-v5";
+const CACHE_NAME = "scent-cabinet-v6";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -9,6 +9,10 @@ const PRECACHE_URLS = [
   "./manifest-public.webmanifest",
   "./art/atelier-day.jpg",
   "./art/atelier-night.jpg",
+  "./bottles/nonfiction-gentle-night.jpg",
+  "./bottles/shiro-parisian-shirt.jpg",
+  "./bottles/aux-paradis-savon.jpg",
+  "./bottles/aux-paradis-osmanthus.jpg",
 ];
 
 self.addEventListener("install", (event) => {
@@ -40,13 +44,14 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
-  // Let external APIs (Scento, HKO, Google Fonts) go straight to network
+  // Let external APIs & Fragrantica bottle CDN go straight to network / browser HTTP cache
   if (url.origin !== self.location.origin) return;
 
-  // Cache-first for static heavy catalog & editorial studio photography (versioned by CACHE_NAME)
+  // Cache-first for static heavy catalog, editorial photos, and local bottle images
   if (
     url.pathname.endsWith("/fragrantica-catalog.json") ||
-    url.pathname.includes("/art/")
+    url.pathname.includes("/art/") ||
+    url.pathname.includes("/bottles/")
   ) {
     event.respondWith(
       caches.match(req).then(

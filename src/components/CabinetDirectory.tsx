@@ -20,8 +20,10 @@ import {
 import { fetchScentoPortrait, searchScentoPerfumes } from "../lib/scentoClient";
 import { getPerfumeFlatNotes, getScentPalette } from "../lib/scentVisuals";
 import type { BottleCategory, Perfume, Season, WearLogEntry } from "../types";
+import { MainAccords } from "./MainAccords";
 import { OlfactoryPyramid } from "./OlfactoryPyramid";
 import { PerfumeFlacon } from "./PerfumeFlacon";
+import { buildScannerProsCons, ProsConsCard } from "./ProsConsCard";
 import { PublicQuickAddCard } from "./PublicQuickAddCard";
 
 interface CabinetDirectoryProps {
@@ -93,6 +95,9 @@ export function CabinetDirectory({
   const [newImagery, setNewImagery] = useState("");
   const [newScentoUrl, setNewScentoUrl] = useState<string | undefined>(undefined);
   const [newScentoVerified, setNewScentoVerified] = useState(false);
+  const [newFragranticaId, setNewFragranticaId] = useState<string | undefined>(undefined);
+  const [newImageUrl, setNewImageUrl] = useState<string | undefined>(undefined);
+  const [newAccords, setNewAccords] = useState<string[] | undefined>(undefined);
   const [autofillLoading, setAutofillLoading] = useState(false);
   const [autofillMsg, setAutofillMsg] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -171,6 +176,29 @@ export function CabinetDirectory({
     [selectedPerfume]
   );
 
+  const selectedProsCons = useMemo(() => {
+    if (!selectedPerfume) return { pros: [], cons: [] };
+    const hasCustomPros = Boolean(selectedPerfume.pros && selectedPerfume.pros.length > 0);
+    const hasCustomCons = Boolean(selectedPerfume.cons && selectedPerfume.cons.length > 0);
+    if (hasCustomPros && hasCustomCons) {
+      return {
+        pros: selectedPerfume.pros!,
+        cons: selectedPerfume.cons!,
+      };
+    }
+    const fallback = buildScannerProsCons({
+      rating: selectedPerfume.fragranticaRef,
+      accords: selectedPerfume.accords,
+      notes: getPerfumeFlatNotes(selectedPerfume),
+      family: selectedPerfume.scentoFamily,
+      maxOverlapPct: 0,
+    });
+    return {
+      pros: hasCustomPros ? selectedPerfume.pros! : fallback.pros,
+      cons: hasCustomCons ? selectedPerfume.cons! : fallback.cons,
+    };
+  }, [selectedPerfume]);
+
   const isLowStock = (p: Perfume) =>
     p.category !== "planned" &&
     ((p.category === "decant" && p.remainingMl <= 3) ||
@@ -207,6 +235,9 @@ export function CabinetDirectory({
         }
         setNewScentoUrl(p.fragranticaUrl);
         setNewScentoVerified(false);
+        setNewFragranticaId(p.fragranticaId);
+        setNewImageUrl(p.imageUrl);
+        setNewAccords(p.accords && p.accords.length > 0 ? p.accords : undefined);
         setAutofillMsg(
           `已從 Fragrantica 24,256 庫填入「${p.house} – ${p.name}」${
             p.fragranticaRating ? `（${p.fragranticaRating.toFixed(2)}★）` : ""
@@ -242,6 +273,9 @@ export function CabinetDirectory({
       }
       setNewScentoUrl(portrait.scentoUrl);
       setNewScentoVerified(true);
+      setNewFragranticaId(undefined);
+      setNewImageUrl(undefined);
+      setNewAccords(undefined);
       setAutofillMsg(`已從 Scento 填入「${portrait.house} – ${portrait.name}」官方三調。`);
     } catch (err) {
       setAutofillMsg(
@@ -280,6 +314,9 @@ export function CabinetDirectory({
       scentoFamily: newFamily,
       scentoUrl: newScentoUrl,
       scentoVerified: newScentoVerified,
+      fragranticaId: newFragranticaId,
+      imageUrl: newImageUrl,
+      accords: newAccords && newAccords.length > 0 ? newAccords : undefined,
       pyramid: {
         top: splitNotes(newTop),
         heart: splitNotes(newHeart),
@@ -312,6 +349,9 @@ export function CabinetDirectory({
     setNewImagery("");
     setNewScentoUrl(undefined);
     setNewScentoVerified(false);
+    setNewFragranticaId(undefined);
+    setNewImageUrl(undefined);
+    setNewAccords(undefined);
     setAutofillMsg(null);
     setFormError(null);
   }
@@ -703,6 +743,10 @@ export function CabinetDirectory({
                 {filtered.map((p) => {
                   const isSelected = selectedPerfume?.id === p.id;
                   const low = isLowStock(p);
+                  const pct = Math.min(
+                    100,
+                    Math.round((p.remainingMl / Math.max(1, p.bottleMl)) * 100)
+                  );
                   const palette = getScentPalette(
                     p.scentoFamily,
                     getPerfumeFlatNotes(p),
@@ -771,13 +815,28 @@ export function CabinetDirectory({
                           category={p.category}
                           bottleMl={p.bottleMl}
                           remainingMl={p.remainingMl}
+                          imageUrl={p.imageUrl}
+                          fragranticaId={p.fragranticaId}
                           size="sm"
                         />
                       </div>
                       <div
-                        className="atelier-shelf-plank relative z-[1] -mt-0.5 mb-2.5"
+                        className="atelier-shelf-plank relative z-[1] -mt-0.5 mb-1.5"
                         aria-hidden="true"
                       />
+                      <div
+                        className="relative z-[2] mb-2 h-1 w-4/5 overflow-hidden rounded-full bg-[var(--surface-subtle)]"
+                        aria-hidden="true"
+                      >
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: low ? "var(--warn-ink)" : palette.dotColor,
+                            opacity: p.category === "planned" ? 0.45 : 0.9,
+                          }}
+                        />
+                      </div>
 
                       {/* Brand subtitle & crisp 2-line perfume name */}
                       <div className="relative z-[2] w-full min-w-0 flex flex-col items-center">
@@ -856,6 +915,8 @@ export function CabinetDirectory({
                           category={p.category}
                           bottleMl={p.bottleMl}
                           remainingMl={p.remainingMl}
+                          imageUrl={p.imageUrl}
+                          fragranticaId={p.fragranticaId}
                           size="xs"
                         />
                       </div>
@@ -980,6 +1041,8 @@ export function CabinetDirectory({
                         category={selectedPerfume.category}
                         bottleMl={selectedPerfume.bottleMl}
                         remainingMl={selectedPerfume.remainingMl}
+                        imageUrl={selectedPerfume.imageUrl}
+                        fragranticaId={selectedPerfume.fragranticaId}
                         size="lg"
                         sprayBurstKey={
                           sprayBurst.id === selectedPerfume.id ? sprayBurst.count : 0
@@ -1048,6 +1111,13 @@ export function CabinetDirectory({
                     </div>
                   </div>
                 </div>
+
+                {/* Fragrantica-style Main Accords */}
+                {selectedPerfume.accords && selectedPerfume.accords.length > 0 && (
+                  <div className="relative z-[1]">
+                    <MainAccords accords={selectedPerfume.accords} />
+                  </div>
+                )}
 
                 {/* Planned LV convert banner */}
                 {selectedPerfume.category === "planned" && (
@@ -1225,6 +1295,14 @@ export function CabinetDirectory({
                     pyramid={selectedPerfume.pyramid}
                     family={selectedPerfume.scentoFamily}
                     name={selectedPerfume.name}
+                  />
+                </div>
+
+                {/* Fragrantica-style Pros & Watch-outs */}
+                <div className="relative z-[1]">
+                  <ProsConsCard
+                    pros={selectedProsCons.pros}
+                    cons={selectedProsCons.cons}
                   />
                 </div>
 

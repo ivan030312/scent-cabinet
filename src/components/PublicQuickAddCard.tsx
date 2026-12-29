@@ -207,6 +207,8 @@ export function PublicQuickAddCard({
                         category={category}
                         bottleMl={bottleMl}
                         remainingMl={bottleMl}
+                        imageUrl={item.imageUrl}
+                        fragranticaId={item.fragranticaId}
                         size="xs"
                       />
                     </div>

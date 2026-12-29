@@ -40,6 +40,8 @@ export interface CatalogEntry {
   middle: string[];
   base: string[];
   accords: string[];
+  fragranticaId?: string;
+  imageUrl?: string;
   fragranticaUrl?: string;
   searchNorm: string;
   nameNorm: string;
@@ -47,6 +49,8 @@ export interface CatalogEntry {
 
 export interface UnifiedPortrait extends ScentoPortrait {
   sourceKind: "fragrantica" | "scento" | "manual";
+  fragranticaId?: string;
+  imageUrl?: string;
   fragranticaRating?: number;
   fragranticaVotes?: number;
   fragranticaUrl?: string;
@@ -54,6 +58,13 @@ export interface UnifiedPortrait extends ScentoPortrait {
 }
 
 const FRAGRANTICA_PREFIX = "https://www.fragrantica.com/perfume/";
+const FRAGRANTICA_IMG_PREFIX = "https://fimgs.net/mdimg/perfume/375x500.";
+
+function extractNumericId(slug?: string): string | undefined {
+  if (!slug) return undefined;
+  const m = slug.match(/-(\d+)\.html$/i);
+  return m?.[1];
+}
 
 const QUERY_ALIASES: Record<string, string> = {
   lv: "louis vuitton",
@@ -153,6 +164,7 @@ export async function loadFragranticaCatalog(): Promise<CatalogEntry[]> {
           const [brand, name, rating, votes, year, top, mid, base, accords, slug] = t;
           const nameNorm = normalizeText(name);
           const searchNorm = `${normalizeText(brand)} ${nameNorm}`;
+          const fragranticaId = extractNumericId(slug);
           return {
             id: slug || `fra-${idx}`,
             brand,
@@ -169,6 +181,10 @@ export async function loadFragranticaCatalog(): Promise<CatalogEntry[]> {
                   .map((a) => a.trim())
                   .filter(Boolean)
               : [],
+            fragranticaId,
+            imageUrl: fragranticaId
+              ? `${FRAGRANTICA_IMG_PREFIX}${fragranticaId}.jpg`
+              : undefined,
             fragranticaUrl: slug ? `${FRAGRANTICA_PREFIX}${slug}` : undefined,
             searchNorm,
             nameNorm,
@@ -282,6 +298,8 @@ export function catalogEntryToPortrait(entry: CatalogEntry): UnifiedPortrait {
       base: entry.base,
     },
     flatNotes,
+    fragranticaId: entry.fragranticaId,
+    imageUrl: entry.imageUrl,
     fragranticaRating: entry.rating > 0 ? entry.rating : undefined,
     fragranticaVotes: entry.votes > 0 ? entry.votes : undefined,
     fragranticaUrl: entry.fragranticaUrl,
@@ -378,6 +396,9 @@ export function catalogEntryToCabinetPerfume(
     bottleMl,
     remainingMl: bottleMl,
     fragranticaRef: entry.rating > 0 ? entry.rating : undefined,
+    fragranticaId: entry.fragranticaId,
+    imageUrl: entry.imageUrl,
+    accords: entry.accords.length > 0 ? entry.accords : undefined,
     scentoFamily: family,
     scentoUrl: entry.fragranticaUrl,
     scentoVerified: false,
@@ -423,6 +444,18 @@ export const PUBLIC_STARTER_PERFUMES: Perfume[] = [
     bottleMl: 100,
     remainingMl: 90,
     fragranticaRef: 4.43,
+    fragranticaId: "25967",
+    imageUrl: "https://fimgs.net/mdimg/perfume/375x500.25967.jpg",
+    accords: ["citrus", "amber", "woody", "warm spicy", "aromatic", "fresh spicy"],
+    pros: [
+      "柑橘琥珀木質極之百搭，返工、見工同約會零失手",
+      "EDP 結構圓潤，比 EDT 更有暖意同層次",
+      "一年四季冷氣室與微涼天氣都啱噴",
+    ],
+    cons: [
+      "街香度偏高，辨識度不及小眾沙龍",
+      "30°C 以上極端濕熱正午建議減至 1–2 噴",
+    ],
     scentoFamily: "Wood & Root",
     scentoSubfamily: "Sunlit Citrus",
     scentoUrl: "https://www.fragrantica.com/perfume/chanel/bleu-de-chanel-eau-de-parfum-25967.html",
@@ -456,6 +489,18 @@ export const PUBLIC_STARTER_PERFUMES: Perfume[] = [
     bottleMl: 50,
     remainingMl: 42,
     fragranticaRef: 4.03,
+    fragranticaId: "10131",
+    imageUrl: "https://fimgs.net/mdimg/perfume/375x500.10131.jpg",
+    accords: ["musky", "amber", "woody", "animalic", "fruity", "fresh"],
+    pros: [
+      "乾淨清冷偽體香天花板，唔打擾身邊人",
+      "做疊噴萬用打底可以明顯拉長柑橘香留香",
+      "極簡白 Tee 同日常上班上堂完全百搭",
+    ],
+    cons: [
+      "部分人對龍涎香醚（Ambroxan/Iso E）容易嗅覺疲勞聞唔到自己",
+      "專櫃定價偏貴，建議試上手實測顯香度",
+    ],
     scentoFamily: "Skin Musk",
     scentoUrl: "https://www.fragrantica.com/perfume/le-labo/another-13-10131.html",
     scentoVerified: false,
@@ -488,6 +533,18 @@ export const PUBLIC_STARTER_PERFUMES: Perfume[] = [
     bottleMl: 100,
     remainingMl: 75,
     fragranticaRef: 4.19,
+    fragranticaId: "25529",
+    imageUrl: "https://fimgs.net/mdimg/perfume/375x500.25529.jpg",
+    accords: ["aromatic", "salty", "marine", "musky", "citrus", "herbal"],
+    pros: [
+      "香港濕熱夏天零負擔，微鹹海風極度舒服",
+      "運動前後同貼膚場合都安全自然",
+      "極易同木質或白麝香疊噴出層次",
+    ],
+    cons: [
+      "古龍水濃度留香偏短（約 3–5 小時），外出需帶分裝補噴",
+      "擴散柔和偏近身，鍾意高存在感會覺得太淡",
+    ],
     scentoFamily: "Salt & Mineral",
     scentoUrl: "https://www.fragrantica.com/perfume/jo-malone-london/wood-sage-sea-salt-25529.html",
     scentoVerified: false,

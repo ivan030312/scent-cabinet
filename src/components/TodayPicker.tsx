@@ -26,6 +26,7 @@ import type {
   Perfume,
   WeatherState,
 } from "../types";
+import { MainAccords } from "./MainAccords";
 import { OlfactoryPyramid } from "./OlfactoryPyramid";
 import { PerfumeFlacon } from "./PerfumeFlacon";
 import { PublicQuickAddCard } from "./PublicQuickAddCard";
@@ -489,6 +490,8 @@ export function TodayPicker({
                   category={result.topPick.perfume.category}
                   bottleMl={result.topPick.perfume.bottleMl}
                   remainingMl={result.topPick.perfume.remainingMl}
+                  imageUrl={result.topPick.perfume.imageUrl}
+                  fragranticaId={result.topPick.perfume.fragranticaId}
                   size="md"
                   sprayBurstKey={sprayBurstKey}
                 />
@@ -557,6 +560,12 @@ export function TodayPicker({
                 </span>
               )}
             </div>
+
+            {result.topPick.perfume.accords && result.topPick.perfume.accords.length > 0 && (
+              <div className="mt-4">
+                <MainAccords accords={result.topPick.perfume.accords} compact />
+              </div>
+            )}
 
             {/* Editorial Curatorial Rationale */}
             <div className="mt-4 flex flex-col gap-3.5 text-sm">
@@ -652,6 +661,8 @@ export function TodayPicker({
                     category={result.alternative.perfume.category}
                     bottleMl={result.alternative.perfume.bottleMl}
                     remainingMl={result.alternative.perfume.remainingMl}
+                    imageUrl={result.alternative.perfume.imageUrl}
+                    fragranticaId={result.alternative.perfume.fragranticaId}
                     size="xs"
                   />
                 </button>

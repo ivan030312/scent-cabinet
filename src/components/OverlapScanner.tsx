@@ -35,8 +35,10 @@ import {
 } from "../lib/scentoClient";
 import { getPerfumeFlatNotes, getScentPalette } from "../lib/scentVisuals";
 import type { Perfume } from "../types";
+import { MainAccords } from "./MainAccords";
 import { OlfactoryPyramid } from "./OlfactoryPyramid";
 import { PerfumeFlacon } from "./PerfumeFlacon";
+import { ProsConsCard, buildScannerProsCons } from "./ProsConsCard";
 
 interface OverlapScannerProps {
   isPublic?: boolean;
@@ -133,6 +135,8 @@ const BUILTIN_SAMPLE: UnifiedPortrait = {
     "Guaiac Wood",
   ],
   seasons: ["spring", "summer", "autumn"],
+  fragranticaId: "67370",
+  imageUrl: "https://fimgs.net/mdimg/perfume/375x500.67370.jpg",
   fragranticaRating: 4.55,
   fragranticaVotes: 2923,
   fragranticaUrl: "https://www.fragrantica.com/perfume/Louis-Vuitton/Imagination-67370.html",
@@ -351,6 +355,28 @@ export function OverlapScanner({
     [portrait.family, portrait.flatNotes, portrait.name]
   );
 
+  const scannerProsCons = useMemo(
+    () =>
+      buildScannerProsCons({
+        rating: portrait.fragranticaRating,
+        votes: portrait.fragranticaVotes,
+        accords: portrait.accords,
+        notes: portrait.flatNotes,
+        family: portrait.family,
+        maxOverlapPct: audit.maxSimilarityPct,
+        fillsGapTitle: audit.fillsGaps[0]?.title,
+      }),
+    [
+      portrait.fragranticaRating,
+      portrait.fragranticaVotes,
+      portrait.accords,
+      portrait.flatNotes,
+      portrait.family,
+      audit.maxSimilarityPct,
+      audit.fillsGaps,
+    ]
+  );
+
   const calc = useMemo(() => {
     const price = Math.max(0, Number(foreignPrice) || 0);
     const rate = Math.max(0, Number(fxRate) || 0);
@@ -566,6 +592,9 @@ export function OverlapScanner({
       bottleMl: 50,
       remainingMl: 50,
       fragranticaRef: target.fragranticaRating,
+      fragranticaId: target.fragranticaId,
+      imageUrl: target.imageUrl,
+      accords: target.accords,
       scentoFamily: target.family,
       scentoSubfamily: target.subfamily,
       scentoSlug: target.sourceKind === "scento" ? target.slug : undefined,
@@ -710,11 +739,7 @@ export function OverlapScanner({
                 >
                   {liveSuggestions.map((item) => {
                     const flat = [...item.top, ...item.middle, ...item.base];
-                    const itemPalette = getScentPalette(
-                      inferFamilyFromAccords(item.accords, flat),
-                      flat,
-                      item.name
-                    );
+                    const itemFamily = inferFamilyFromAccords(item.accords, flat);
                     return (
                       <button
                         key={item.id}
@@ -727,19 +752,28 @@ export function OverlapScanner({
                           setShowSuggestions(false);
                           setApiError(null);
                         }}
-                        className="flex w-full items-center justify-between gap-3 border-b border-[var(--edge)] px-4 py-2.5 text-left text-xs last:border-b-0 hover:bg-[var(--surface-subtle)] cursor-pointer transition-colors"
+                        className="flex w-full items-center justify-between gap-3 border-b border-[var(--edge)] px-3.5 py-2 text-left text-xs last:border-b-0 hover:bg-[var(--surface-subtle)] cursor-pointer transition-colors"
                       >
                         <div className="flex min-w-0 items-center gap-3">
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/10"
-                            style={{ backgroundColor: itemPalette.dotColor }}
-                            aria-hidden="true"
-                          />
+                          <div className="shrink-0 flex items-center justify-center rounded-xl border border-[var(--edge)] bg-[var(--paper)] p-0.5">
+                            <PerfumeFlacon
+                              brand={item.brand}
+                              name={item.name}
+                              family={itemFamily}
+                              notes={flat}
+                              category="full"
+                              bottleMl={100}
+                              remainingMl={88}
+                              imageUrl={item.imageUrl}
+                              fragranticaId={item.fragranticaId}
+                              size="xs"
+                            />
+                          </div>
                           <div className="min-w-0">
                             <div className="font-semibold text-[var(--ink)] truncate">
                               {item.brand} – {item.name}
                             </div>
-                            <div className="text-[11px] text-[var(--ink-soft)] truncate">
+                            <div className="mt-0.5 text-[11px] text-[var(--ink-soft)] truncate">
                               {item.accords.slice(0, 4).join(" · ") ||
                                 item.top.slice(0, 3).join(", ")}
                             </div>
@@ -984,6 +1018,8 @@ export function OverlapScanner({
                         category="full"
                         bottleMl={100}
                         remainingMl={86}
+                        imageUrl={portrait.imageUrl}
+                        fragranticaId={portrait.fragranticaId}
                         size="md"
                       />
                       <div className="atelier-shelf-plank mt-1" aria-hidden="true" />
@@ -1028,15 +1064,6 @@ export function OverlapScanner({
                         />
                         {portrait.family}
                       </span>
-                      {portrait.accords &&
-                        portrait.accords.slice(0, 4).map((acc) => (
-                          <span
-                            key={acc}
-                            className="rounded-full border border-[var(--edge)] bg-[var(--surface)]/80 px-2.5 py-0.5 text-[11px] text-[var(--ink-muted)]"
-                          >
-                            {acc}
-                          </span>
-                        ))}
                     </div>
 
                     <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -1070,6 +1097,12 @@ export function OverlapScanner({
                   <p className="relative z-10 m-0 text-xs font-medium text-[var(--ok-ink)]">
                     {addedNotice}
                   </p>
+                )}
+
+                {portrait.accords && portrait.accords.length > 0 && (
+                  <div className="relative z-10">
+                    <MainAccords accords={portrait.accords} compact />
+                  </div>
                 )}
 
                 <div className="relative z-10">
@@ -1246,6 +1279,16 @@ export function OverlapScanner({
                 )}
               </div>
             </div>
+
+            {(scannerProsCons.pros.length > 0 || scannerProsCons.cons.length > 0) && (
+              <div className="mt-5 border-t border-[var(--edge)] pt-5">
+                <ProsConsCard
+                  pros={scannerProsCons.pros}
+                  cons={scannerProsCons.cons}
+                  subtitle="按 Fragrantica 評分、香調結構與香港氣候自動歸納"
+                />
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1385,6 +1428,8 @@ export function OverlapScanner({
                             category="full"
                             bottleMl={100}
                             remainingMl={86}
+                            imageUrl={p.imageUrl}
+                            fragranticaId={p.fragranticaId}
                             size="sm"
                           />
                           <div className="atelier-shelf-plank mt-0.5" aria-hidden="true" />
@@ -1448,6 +1493,12 @@ export function OverlapScanner({
                         />
                         {a.verdictLabel}
                       </div>
+
+                      {p.accords && p.accords.length > 0 && (
+                        <div className="relative z-10">
+                          <MainAccords accords={p.accords} compact />
+                        </div>
+                      )}
 
                       <div className="relative z-10">
                         <OlfactoryPyramid
