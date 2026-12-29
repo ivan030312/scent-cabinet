@@ -10,6 +10,10 @@ import {
   X,
 } from "lucide-react";
 import { WARDROBE_GAPS } from "../data/perfumes";
+import {
+  catalogEntryToPortrait,
+  searchFragranticaCatalog,
+} from "../lib/fragranticaCatalog";
 import { fetchScentoPortrait, searchScentoPerfumes } from "../lib/scentoClient";
 import type { BottleCategory, Perfume, Season, WearLogEntry } from "../types";
 
@@ -146,15 +150,38 @@ export function CabinetDirectory({
   async function handleScentoAutofill() {
     const q = `${newBrand} ${newName}`.trim();
     if (!q) {
-      setAutofillMsg("請先輸入品牌或香水名稱再向 Scento 查詢。");
+      setAutofillMsg("請先輸入品牌或香水名稱再自動搜尋。");
       return;
     }
     setAutofillLoading(true);
     setAutofillMsg(null);
     try {
+      // Try 24,256 Fragrantica catalog first (covers LV, BDK, Nishane, Chanel, etc.)
+      const fraHits = await searchFragranticaCatalog(q, 3).catch(() => []);
+      if (fraHits.length > 0) {
+        const p = catalogEntryToPortrait(fraHits[0]);
+        setNewBrand(p.house || newBrand);
+        setNewName(p.name || newName);
+        setNewFamily(p.family || "Wood & Root");
+        setNewTop(p.pyramid.top.join(", "));
+        setNewHeart(p.pyramid.heart.join(", "));
+        setNewBase(p.pyramid.base.join(", "));
+        if (!newImagery && p.lede) {
+          setNewImagery(p.lede);
+        }
+        setNewScentoUrl(p.fragranticaUrl);
+        setNewScentoVerified(false);
+        setAutofillMsg(
+          `已從 Fragrantica 24,256 庫填入「${p.house} – ${p.name}」${
+            p.fragranticaRating ? `（${p.fragranticaRating.toFixed(2)}★）` : ""
+          }。`
+        );
+        return;
+      }
+
       const search = await searchScentoPerfumes(q);
       if (search.matches.length === 0) {
-        setAutofillMsg("Scento 數據庫未收錄呢支香，你可以直接手動填入香調。");
+        setAutofillMsg("Fragrantica 同 Scento 庫暫未收錄呢支香，你可以直接手動填入香調。");
         return;
       }
       const first = search.matches[0];
@@ -182,7 +209,7 @@ export function CabinetDirectory({
       setAutofillMsg(`已從 Scento 填入「${portrait.house} – ${portrait.name}」官方三調。`);
     } catch (err) {
       setAutofillMsg(
-        err instanceof Error ? err.message : "暫時未能連線至 Scento，可先手動輸入。"
+        err instanceof Error ? err.message : "暫時未能自動查詢，可先手動輸入。"
       );
     } finally {
       setAutofillLoading(false);
@@ -309,7 +336,7 @@ export function CabinetDirectory({
               className="ts-button-secondary !min-h-8 !px-3 !text-xs"
             >
               <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
-              {autofillLoading ? "查詢 Scento 中…" : "用 Scento 自動填入官方三調"}
+              {autofillLoading ? "查詢三調中…" : "用 Fragrantica 庫自動填入三調"}
             </button>
           </div>
           {autofillMsg && (

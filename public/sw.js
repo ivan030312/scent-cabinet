@@ -1,4 +1,4 @@
-const CACHE_NAME = "scent-cabinet-v2";
+const CACHE_NAME = "scent-cabinet-v3";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -39,6 +39,24 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   // Let external APIs (Scento, HKO) go straight to network
   if (url.origin !== self.location.origin) return;
+
+  // Cache-first for the static 24,256-perfume catalog (versioned by CACHE_NAME)
+  if (url.pathname.endsWith("/fragrantica-catalog.json")) {
+    event.respondWith(
+      caches.match(req).then(
+        (cached) =>
+          cached ||
+          fetch(req).then((res) => {
+            if (res && res.status === 200) {
+              const clone = res.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+            }
+            return res;
+          })
+      )
+    );
+    return;
+  }
 
   // Network-first with cache update; instant cache fallback when offline
   event.respondWith(
